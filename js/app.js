@@ -1,0 +1,48 @@
+import { openDB } from './db.js';
+import { isoDate } from './logic.js';
+import { $, $$, toast } from './ui.js';
+import { trainView, resetSearch } from './train.js';
+import { exerciseView, resetExercise } from './exercise.js';
+import { progressView } from './progress.js';
+import { bodyView } from './body.js';
+import { settingsView } from './settings.js';
+
+let day = isoDate();
+
+function route() {
+  const [, page = '', id] = location.hash.split('/');
+  const root = document.createElement('div');
+  root.className = 'view';
+  $('#app').replaceChildren(root);
+  $$('dialog').forEach(d => d.close());
+  if (page !== 'ejercicio') resetExercise();
+  const views = { '': trainView, progreso: progressView, cuerpo: bodyView, datos: settingsView };
+  if (page === 'ejercicio') exerciseView(root, id);
+  else (views[page] || trainView)(root);
+  $$('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.hash === `#/${page === 'ejercicio' ? '' : page}`));
+  document.body.dataset.page = page;
+}
+
+addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+addEventListener('refresh', route);
+// Si la app queda abierta de un día para otro, pasa sola a la fecha nueva.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && isoDate() !== day) { day = isoDate(); resetExercise(); resetSearch(); route(); }
+});
+
+openDB().then(route).catch(err => {
+  console.error(err);
+  $('#app').innerHTML = '<p class="empty">No se puede abrir la base de datos. Sal de la navegación privada y vuelve a abrir la app.</p>';
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w.addEventListener('statechange', () => {
+        if (w.state === 'installed' && navigator.serviceWorker.controller)
+          toast('Hay una versión nueva', { label: 'Actualizar', run: () => location.reload() });
+      });
+    });
+  }).catch(() => {});
+}
