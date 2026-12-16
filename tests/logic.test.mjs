@@ -38,3 +38,14 @@ test('fechas y peso corporal', () => {
   assert.equal(s.month, -1.5);
   assert.equal(s.m6, null);
 });
+
+test('volumen semanal y frecuencia sin contar dos veces', () => {
+  const exercises = [{ id: 'a', muscle: 'cuadriceps' }, { id: 'b', muscle: 'gemelos' }, { id: 'c', muscle: 'pecho' }, { id: 'x', muscle: 'pecho', deleted: true }];
+  const s = (exerciseId, date, extra) => ({ exerciseId, date, ...extra });
+  const rows = L.statRows([s('a', '2026-12-14'), s('a', '2026-12-14'), s('b', '2026-12-14'), s('c', '2026-12-20'),
+    s('c', '2026-12-13'), s('c', '2026-12-14', { deleted: true }), s('x', '2026-12-15')], exercises);
+  const w = L.weekSets(rows, '2026-12-16');
+  assert.deepEqual([w.from, w.to, w.total, w.groups.piernas, w.groups.pecho], ['2026-12-14', '2026-12-20', 4, 3, 1]);
+  const f = L.frequency(rows, '2026-12');
+  assert.deepEqual([f.total, f.groups.piernas, f.groups.pecho], [3, 1, 2]);
+});

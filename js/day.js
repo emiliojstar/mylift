@@ -1,6 +1,6 @@
 // Diario: un día cada vez, con tira semanal para moverse por el historial.
 import * as db from './db.js';
-import { MUSCLES, isoDate, toDate, sessions } from './logic.js';
+import { MUSCLES, isoDate, toDate, sessions, addDays, weekOf } from './logic.js';
 import { $, $$, esc, shortDate, setText, muscleColor, muscleName } from './ui.js';
 import { exerciseForm } from './exercise-form.js';
 import { standaloneHint } from './train.js';
@@ -8,12 +8,6 @@ import { standaloneHint } from './train.js';
 let selected = isoDate();
 export const getDay = () => selected;
 export const setDay = d => { selected = d > isoDate() ? isoDate() : d; };
-
-export const addDays = (iso, n) => { const d = toDate(iso); d.setDate(d.getDate() + n); return isoDate(d); };
-export const weekOf = iso => {
-  const monday = addDays(iso, -((toDate(iso).getDay() + 6) % 7));
-  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-};
 
 const longDate = iso => toDate(iso).toLocaleDateString('es-ES', {
   weekday: 'long', day: 'numeric', month: 'long', ...(iso.slice(0, 4) !== isoDate().slice(0, 4) && { year: 'numeric' })

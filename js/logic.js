@@ -107,3 +107,42 @@ export function bodyStats(entries, today = isoDate()) {
     min: list.reduce((a, b) => b.weight < a.weight ? b : a)
   };
 }
+
+export const addDays = (iso, n) => { const d = toDate(iso); d.setDate(d.getDate() + n); return isoDate(d); };
+export const weekOf = iso => {
+  const monday = addDays(iso, -((toDate(iso).getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+};
+
+// Grupos para estadísticas: toda la pierna cuenta junta. No cambia lo guardado en cada ejercicio.
+export const GROUPS = {
+  pecho: ['Pecho', '#ff6b5e', ['pecho']], espalda: ['Espalda', '#4c8dff', ['espalda']],
+  hombros: ['Hombros', '#a579f5', ['hombros']], biceps: ['Bíceps', '#ff9838', ['biceps']],
+  triceps: ['Tríceps', '#35c27a', ['triceps']], piernas: ['Piernas', '#f5cc3d', ['cuadriceps', 'isquios', 'gluteos', 'gemelos']],
+  abdomen: ['Abdomen', '#a9d93f', ['abdomen']]
+};
+export const groupOf = muscle => Object.keys(GROUPS).find(g => GROUPS[g][2].includes(muscle));
+
+// Base única de las estadísticas: series guardadas de ejercicios que existen, cada una con su grupo.
+export function statRows(sets, exercises) {
+  const group = new Map(exercises.filter(e => !e.deleted).map(e => [e.id, groupOf(e.muscle)]));
+  return sets.filter(s => !s.deleted && group.get(s.exerciseId)).map(s => ({ date: s.date, group: group.get(s.exerciseId) }));
+}
+
+const zero = () => Object.fromEntries(Object.keys(GROUPS).map(g => [g, 0]));
+
+// Series por grupo en la semana (lunes a domingo) que contiene la fecha.
+export function weekSets(rows, date) {
+  const week = weekOf(date), from = week[0], to = week[6], groups = zero();
+  let total = 0;
+  for (const r of rows) if (r.date >= from && r.date <= to) { groups[r.group]++; total++; }
+  return { from, to, total, groups };
+}
+
+// Entrenamientos = días distintos. Un grupo cuenta como mucho una vez al día.
+// prefix: '2026-12' (mes), '2026' (año) o '' (todo).
+export function frequency(rows, prefix = '') {
+  const days = new Set(), byGroup = Object.fromEntries(Object.keys(GROUPS).map(g => [g, new Set()]));
+  for (const r of rows) if (r.date.startsWith(prefix)) { days.add(r.date); byGroup[r.group].add(r.date); }
+  return { total: days.size, groups: Object.fromEntries(Object.entries(byGroup).map(([g, d]) => [g, d.size])) };
+}

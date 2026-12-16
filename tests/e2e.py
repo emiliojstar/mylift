@@ -127,7 +127,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
         page.click('dialog .btn.primary'); page.wait_for_selector('dialog', state='detached')
     ok(page.locator('.history li').count() == 3 and '78,2' in page.inner_text('.weight-now'), 'registro corporal')
     shot(page, '06-cuerpo')
-    page.goto(URL + '#/progreso'); page.wait_for_selector('.tally'); shot(page, '07-tendencias')
+    page.goto(URL + '#/progreso'); page.wait_for_selector('.group'); page.click('.group summary'); shot(page, '07-evolucion')
+    page.click('[data-tab=volume]'); total = page.inner_text('.big-num b'); ok(total == '2', 'volumen de la semana'); page.click('[data-step="-1"]') if page.locator('[data-step="-1"]').is_enabled() else None
+    page.click('[data-tab=frequency]'); ok(page.locator('.tiles dd').count() == 3, 'frecuencia'); page.click('[data-scope=year]'); page.click('[data-scope=all]')
 
     page.goto(URL + '#/datos')
     with page.expect_download() as d: page.click('[data-export]')
