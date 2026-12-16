@@ -3,6 +3,7 @@ import { sessions, records, trend, e1rm, parseNum, isoDate, monthsAgo } from './
 import { $, $$, esc, fmt, signed, ago, shortDate, setText, tag, muscleColor, toast, sheet, confirmSheet } from './ui.js';
 import { lineChart } from './charts.js';
 import { exerciseForm } from './exercise-form.js';
+import { getDay, setDay } from './day.js';
 
 let current = { id: null, date: isoDate(), tab: 'log', period: 'all', metric: 'maxWeight', cmp: [] };
 
@@ -19,7 +20,7 @@ const writeDraft = (v, n = readDraft().n) => {
 export function exerciseView(root, id) {
   const ex = db.data.exercises.get(id);
   if (!ex || ex.deleted) { location.hash = '#/'; return; }
-  if (current.id !== id) current = { id, date: isoDate(), tab: 'log', period: 'all', metric: 'maxWeight', cmp: [] };
+  if (current.id !== id) current = { id, date: getDay(), tab: 'log', period: 'all', metric: 'maxWeight', cmp: [] };
   const list = sessions(db.all('sets').filter(s => s.exerciseId === id));
   const best = records(list);
   root.innerHTML = `<header class="top ex-top" style="--c:${muscleColor(ex.muscle)}">
@@ -175,7 +176,7 @@ function logPanel(panel, ex, list, best, again) {
     if (done && read(done)) commit(done).catch(() => toast('No se ha podido guardar'));
   };
   panel.onchange = e => {
-    if (e.target.type === 'date') { if (e.target.value) { current.date = e.target.value; again(); } return; }
+    if (e.target.type === 'date') { if (e.target.value) { current.date = e.target.value; setDay(current.date); again(); } return; }
     const li = e.target.closest('.set');
     if (!li) return;
     if (li.dataset.id) commit(li).catch(() => toast('No se ha podido guardar'));
@@ -200,7 +201,7 @@ function historyPanel(panel, ex, list, best, again) {
       <button data-date="${s.date}"><span class="h-date">${shortDate(s.date)}</span><span class="h-sets">${s.sets.map(setText).join('  ')}</span>
       ${db.data.notes.get(`${ex.id}|${s.date}`)?.text ? `<span class="h-note">${esc(db.data.notes.get(`${ex.id}|${s.date}`).text)}</span>` : ''}</button></li>`).join('')}</ul>
     <p class="fine">Toca una sesión para corregirla.</p>`;
-  $$('[data-date]', panel).forEach(x => x.onclick = () => { current.date = x.dataset.date; current.tab = 'log'; again(); });
+  $$('[data-date]', panel).forEach(x => x.onclick = () => { current.date = x.dataset.date; setDay(current.date); current.tab = 'log'; again(); });
   const selects = $$('select', panel);
   if (!selects.length) return;
   const compare = () => {

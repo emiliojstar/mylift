@@ -33,7 +33,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
         return ctx, page
 
     def create(page, name, muscle):
-        page.goto(URL + '#/'); page.click('[data-new]')
+        page.goto(URL + '#/ejercicios'); page.click('[data-new]')
         page.fill('dialog [name=name]', name)
         page.click(f'dialog label:has(input[value={muscle}])')
         page.click('dialog .btn.primary'); page.wait_for_selector('.sets')
@@ -70,7 +70,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     shot(page, '01-registrar')
 
     ctx.close(); ctx, page = launch()                            # cerrar y volver a abrir
-    page.click('a.ex:has-text("Jalón espalda barra")'); page.wait_for_selector('.sets')
+    page.click('a.workout:has-text("Jalón espalda barra")'); page.wait_for_selector('.sets')
     ok(saved(page) == [['60', '12'], ['67,5', '8']], 'las series siguen tras cerrar el navegador')
     ok(pending(page).first.locator('[name=weight]').input_value() == '70', 'lo escrito sin guardar también')
     ok(page.locator('.note textarea').input_value() == 'Agarre ancho', 'la nota sigue')
@@ -97,18 +97,28 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     for name, muscle in [('Press inclinado mancuernas', 'pecho'), ('Curl bíceps polea', 'biceps'),
                          ('Elevaciones laterales polea', 'hombros'), ('Remo máquina convergente', 'espalda')]:
         create(page, name, muscle)
-    page.goto(URL + '#/'); page.fill('#q', 'biceps pol')
+    page.goto(URL + '#/')
+    ok(page.locator('a.workout').count() == 1 and page.inner_text('.day-top h1') == 'Hoy', 'el diario abre en Hoy con lo de hoy')
+    shot(page, '09-diario')
+    page.locator('.day-jumps [data-day]').first.click()
+    ok('60×12' in page.inner_text('.day-zone') and page.locator('[data-today]').count() == 1, 'saltar al entreno anterior')
+    shot(page, '10-dia-anterior')
+    page.click('a.workout'); page.wait_for_selector('.sets')
+    ok('Sesión del' in page.inner_text('.session-head') and len(saved(page)) == 3, 'abre el ejercicio en ese día')
+    page.click('.back'); page.click('[data-today]')
+    page.click('[data-week="-7"]'); ok(page.locator('.week button').count() == 7 and page.locator('a.workout').count() == 0, 'semana anterior')
+    page.click('[data-today]'); page.click('.dock a'); page.fill('#q', 'biceps pol')
     ok(page.locator('.list-zone a.ex').count() == 1, 'buscador sin tildes')
-    page.fill('#q', ''); shot(page, '04-inicio')
+    page.fill('#q', ''); shot(page, '04-ejercicios')
     page.click('[data-new]'); page.fill('dialog [name=name]', 'jalon ESPALDA barra')
     page.click('dialog label:has(input[value=espalda])'); page.click('dialog .btn.primary')
     ok('Ya tienes' in page.inner_text('dialog .error'), 'no permite ejercicios duplicados')
     shot(page, '05-nuevo'); page.click('dialog [data-close]')
 
     page.click('a.ex:has-text("Remo")'); page.click('.more'); page.click('[data-del]'); page.click('[data-ok]')
-    page.wait_for_selector('#q'); ok(page.locator('a.ex:has-text("Remo")').count() == 0, 'eliminar ejercicio')
+    page.wait_for_selector('.week'); page.goto(URL + '#/ejercicios'); page.wait_for_selector('#q'); ok(page.locator('a.ex:has-text("Remo")').count() == 0, 'eliminar ejercicio')
     page.goto(URL + '#/datos'); page.click('[data-restore]'); page.wait_for_timeout(200)
-    page.goto(URL + '#/'); ok(page.locator('a.ex:has-text("Remo")').count() == 1, 'recuperarlo')
+    page.goto(URL + '#/ejercicios'); ok(page.locator('a.ex:has-text("Remo")').count() == 1, 'recuperarlo')
 
     page.goto(URL + '#/cuerpo')
     for days, kg in [(95, '81'), (30, '79,4'), (0, '78,2')]:
@@ -139,7 +149,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
 
     page.goto(URL); page.evaluate('() => navigator.serviceWorker.ready.then(() => 1)'); page.reload()
     server.shutdown(); server.server_close()
-    page.context.set_offline(True); page.reload(); page.wait_for_selector('a.ex')
+    page.context.set_offline(True); page.reload(); page.wait_for_selector('.week')
     ok(True, 'abre sin conexión')
     page.set_viewport_size({'width': 1280, 'height': 800}); shot(page, '08-escritorio')
     fresh.close()

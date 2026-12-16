@@ -2,6 +2,7 @@ import { openDB } from './db.js';
 import { isoDate } from './logic.js';
 import { $, $$, toast } from './ui.js';
 import { trainView, resetSearch } from './train.js';
+import { dayView, setDay } from './day.js';
 import { exerciseView, resetExercise } from './exercise.js';
 import { progressView } from './progress.js';
 import { bodyView } from './body.js';
@@ -16,10 +17,13 @@ function route() {
   $('#app').replaceChildren(root);
   $$('dialog').forEach(d => d.close());
   if (page !== 'ejercicio') resetExercise();
-  const views = { '': trainView, progreso: progressView, cuerpo: bodyView, datos: settingsView };
+  // Desde otras secciones, un ejercicio se abre siempre en el día de hoy.
+  if (['progreso', 'cuerpo', 'datos'].includes(page)) setDay(isoDate());
+  if (page !== 'ejercicios') resetSearch();
+  const views = { '': dayView, ejercicios: trainView, progreso: progressView, cuerpo: bodyView, datos: settingsView };
   if (page === 'ejercicio') exerciseView(root, id);
-  else (views[page] || trainView)(root);
-  $$('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.hash === `#/${page === 'ejercicio' ? '' : page}`));
+  else (views[page] || dayView)(root);
+  $$('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.hash === `#/${page.startsWith('ejercicio') ? '' : page}`));
   document.body.dataset.page = page;
 }
 
@@ -27,7 +31,7 @@ addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
 addEventListener('refresh', route);
 // Si la app queda abierta de un día para otro, pasa sola a la fecha nueva.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && isoDate() !== day) { day = isoDate(); resetExercise(); resetSearch(); route(); }
+  if (document.visibilityState === 'visible' && isoDate() !== day) { day = isoDate(); setDay(day); resetExercise(); resetSearch(); route(); }
 });
 
 openDB().then(route).catch(err => {
