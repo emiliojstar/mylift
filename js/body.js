@@ -1,11 +1,12 @@
 import * as db from './db.js';
-import { bodyStats, parseNum, isoDate } from './logic.js';
+import { bodyStats, parseNum, isoDate, sessions, relativeStrength } from './logic.js';
+import { setsByExercise } from './train.js';
 import { $, $$, esc, fmt, signed, shortDate, sheet, toast } from './ui.js';
 import { lineChart } from './charts.js';
 import { PERIODS, inPeriod } from './exercise.js';
 
 const MEASURES = { pecho: 'Pecho', cintura: 'Cintura', cadera: 'Cadera', brazo: 'Brazo', muslo: 'Muslo', gemelo: 'Gemelo' };
-let period = 'all';
+let period = 'all', strengthEx = null;
 
 function form(entry = {}, again) {
   const last = bodyStats(db.all('body'))?.current;
@@ -49,6 +50,28 @@ function form(entry = {}, again) {
   if (!entry.id) f.elements.weight.focus();
 }
 
+function strengthPanel(el, bodyList) {
+  const by = setsByExercise();
+  const options = db.all('exercises').map(ex => ({ ex, pts: relativeStrength(sessions(by.get(ex.id) || []), bodyList) }))
+    .filter(o => o.pts.length >= 2).sort((a, b) => b.pts.length - a.pts.length);
+  if (!options.length) { el.innerHTML = '<p class="fine">Para compararlos hace falta peso corporal y al menos 2 sesiones de un ejercicio de 12 repeticiones o menos, en fechas cercanas.</p>'; return; }
+  const o = options.find(x => x.ex.id === strengthEx) || options[0];
+  const pts = inPeriod(o.pts, period);
+  const pct = (a, b) => (b / a - 1) * 100;
+  let summary = '<p class="fine">En este periodo hay menos de 2 sesiones de este ejercicio.</p>';
+  if (pts.length >= 2) {
+    const a = pts[0], z = pts.at(-1), force = pct(a.e1rm, z.e1rm), weight = pct(a.bw, z.bw), rel = z.value - a.value;
+    summary = `<dl class="grid-stats"><div><dt>1RM estimado</dt><dd>${signed(force)} %</dd></div><div><dt>Peso corporal</dt><dd>${signed(weight)} %</dd></div></dl>
+      <p class="fine">${Math.abs(force - weight) < 2 ? 'Fuerza y peso han ido a la par.' : force > weight ? 'Tu fuerza ha subido más que tu peso.' : 'Tu peso ha subido más que tu fuerza.'}
+      Del ${shortDate(a.date)} al ${shortDate(z.date)}: ${fmt(a.value, 1)} % → ${fmt(z.value, 1)} % del peso corporal (${signed(rel)} puntos).</p>`;
+  }
+  el.innerHTML = `<label class="note">Ejercicio<select>${options.map(x => `<option value="${esc(x.ex.id)}" ${x.ex === o.ex ? 'selected' : ''}>${esc(x.ex.name)}</option>`).join('')}</select></label>
+    <div class="chart" id="sw-chart"></div>${summary}
+    <p class="fine">La gráfica muestra tu 1RM estimado (Epley) como % de tu peso corporal. Cada sesión usa el peso corporal más cercano, con 15 días de margen como máximo.</p>`;
+  lineChart($('#sw-chart', el), pts.map(p => ({ date: p.date, value: p.value })), { unit: '% del peso' });
+  $('select', el).onchange = e => { strengthEx = e.target.value; strengthPanel(el, bodyList); };
+}
+
 export function bodyView(root) {
   const again = () => bodyView(root);
   const s = bodyStats(db.all('body'));
@@ -61,11 +84,13 @@ export function bodyView(root) {
     <div class="pills small" role="group" aria-label="Periodo">${PERIODS.map(([k, n]) => `<button data-period="${k}" aria-pressed="${period === k}">${n}</button>`).join('')}</div>
     <dl class="grid-stats">${stat('En 1 mes', diff(s.month))}${stat('En 3 meses', diff(s.m3))}${stat('En 6 meses', diff(s.m6))}${stat('En 12 meses', diff(s.m12))}${stat('Máximo', fmt(s.max.weight) + ' kg')}${stat('Mínimo', fmt(s.min.weight) + ' kg')}</dl>
     <p class="fine">Cada cambio usa el registro más cercano a esa fecha (margen de 15 días). Si no hay ninguno, aparece –.</p>
+    <h2>Fuerza frente a peso</h2><div id="strength"></div>
     <h2>Registros</h2>
     <ul class="history">${s.list.slice().reverse().map(e => `<li><button data-id="${esc(e.id)}"><span class="h-date">${shortDate(e.date)}</span><span class="h-sets">${fmt(e.weight)} kg</span>
       ${Object.keys(e.measures || {}).length ? `<span class="h-note">${Object.entries(e.measures).map(([k, v]) => `${MEASURES[k] || esc(k)} ${fmt(Number(v))}`).join(', ')}</span>` : ''}
       ${e.note ? `<span class="h-note">${esc(e.note)}</span>` : ''}</button></li>`).join('')}</ul>`}
     <div class="dock"><button class="btn primary" data-new>Apuntar peso</button></div>`;
+  if (s) strengthPanel($('#strength', root), s.list);
   if (s) lineChart($('.chart', root), inPeriod(s.list, period).map(e => ({ date: e.date, value: e.weight })), { unit: 'kg' });
   $$('[data-period]', root).forEach(b => b.onclick = () => { period = b.dataset.period; again(); });
   $$('[data-id]', root).forEach(b => b.onclick = () => form(db.data.body.get(b.dataset.id), again));

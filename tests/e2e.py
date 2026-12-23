@@ -126,6 +126,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
         page.fill('dialog [name=date]', (datetime.date.today() - datetime.timedelta(days=days)).isoformat())
         page.click('dialog .btn.primary'); page.wait_for_selector('dialog', state='detached')
     ok(page.locator('.history li').count() == 3 and '78,2' in page.inner_text('.weight-now'), 'registro corporal')
+    page.wait_for_selector('#sw-chart svg'); ok('del peso corporal' in page.inner_text('#strength'), 'fuerza frente a peso')
     shot(page, '06-cuerpo')
     page.goto(URL + '#/progreso'); page.wait_for_selector('.group'); page.click('.group summary'); shot(page, '07-evolucion')
     page.click('[data-tab=volume]'); total = page.inner_text('.big-num b'); ok(total == '2', 'volumen de la semana'); page.click('[data-step="-1"]') if page.locator('[data-step="-1"]').is_enabled() else None

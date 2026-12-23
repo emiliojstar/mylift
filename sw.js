@@ -1,5 +1,5 @@
 // Funciona sin conexión. Sube VERSION en cada publicación para que se actualice.
-const VERSION = 'mylift-v2';
+const VERSION = 'mylift-v3';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css',
   ...['app', 'db', 'logic', 'ui', 'charts', 'train', 'day', 'exercise', 'exercise-form', 'progress', 'body', 'settings'].map(n => `js/${n}.js`),
   ...['400', '500', '600'].map(w => `fonts/barlow-latin-${w}-normal.woff2`),

@@ -146,3 +146,15 @@ export function frequency(rows, prefix = '') {
   for (const r of rows) if (r.date.startsWith(prefix)) { days.add(r.date); byGroup[r.group].add(r.date); }
   return { total: days.size, groups: Object.fromEntries(Object.entries(byGroup).map(([g, d]) => [g, d.size])) };
 }
+
+// Fuerza relativa: 1RM estimado de cada sesión como % del peso corporal más cercano (máx. 15 días).
+export function relativeStrength(list, body) {
+  const out = [];
+  for (const s of list) {
+    if (!s.e1rm) continue;
+    const near = body.filter(b => Math.abs(daysBetween(s.date, b.date)) <= 15)
+      .sort((a, b) => Math.abs(daysBetween(s.date, a.date)) - Math.abs(daysBetween(s.date, b.date)))[0];
+    if (near) out.push({ date: s.date, e1rm: s.e1rm, bw: near.weight, value: s.e1rm / near.weight * 100 });
+  }
+  return out;
+}

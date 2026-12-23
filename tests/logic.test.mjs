@@ -49,3 +49,14 @@ test('volumen semanal y frecuencia sin contar dos veces', () => {
   const f = L.frequency(rows, '2026-12');
   assert.deepEqual([f.total, f.groups.piernas, f.groups.pecho], [3, 1, 2]);
 });
+
+test('fuerza relativa usa el peso corporal más cercano', () => {
+  const list = L.sessions([set('2026-12-01', 60, 10), set('2026-12-10', 66, 10), set('2026-12-12', 100, 20)]);
+  const body = [{ date: '2026-11-28', weight: 75 }, { date: '2026-12-09', weight: 80 }];
+  const r = L.relativeStrength(list, body);
+  assert.equal(r.length, 2);
+  assert.equal(r[0].bw, 75);
+  assert.equal(r[1].bw, 80);
+  assert.ok(Math.abs(r[1].value - 88 / 80 * 100) < 1e-9);
+  assert.equal(L.relativeStrength(list, [{ date: '2026-01-01', weight: 75 }]).length, 0);
+});
