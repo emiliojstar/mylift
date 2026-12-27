@@ -1,6 +1,6 @@
 import * as db from './db.js';
-import { sessions, records, trend, e1rm, parseNum, isoDate, monthsAgo } from './logic.js';
-import { $, $$, esc, fmt, signed, ago, shortDate, setText, tag, muscleColor, toast, sheet, confirmSheet } from './ui.js';
+import { sessions, records, trend, e1rm, parseNum, isoDate, monthsAgo, newRecord, suggest, loadStep, repRange } from './logic.js';
+import { $, $$, esc, fmt, signed, ago, shortDate, setText, tag, muscleColor, toast, sheet, confirmSheet, celebrate, TROPHY } from './ui.js';
 import { lineChart } from './charts.js';
 import { exerciseForm } from './exercise-form.js';
 import { getDay, setDay } from './day.js';
@@ -43,10 +43,12 @@ export function exerciseView(root, id) {
 function options(ex, again) {
   const d = sheet(`<h2>${esc(ex.name)}</h2>
     <button class="btn" data-edit>Editar nombre, músculo o nota</button>
+    <button class="btn" data-prog>Ajustar progresión (repeticiones y salto de peso)</button>
     <button class="btn" data-fav>${ex.favorite ? 'Quitar de fijados' : 'Fijar arriba'}</button>
     <button class="btn danger" data-del>Eliminar ejercicio</button>
     <button class="btn ghost" data-close>Cancelar</button>`);
   $('[data-edit]', d).onclick = () => { d.close(); exerciseForm(ex); };
+  $('[data-prog]', d).onclick = () => { d.close(); progressionForm(ex, again); };
   $('[data-fav]', d).onclick = async () => { await db.save('exercises', { ...ex, favorite: !ex.favorite }); d.close(); again(); };
   $('[data-del]', d).onclick = async () => {
     d.close();
@@ -68,6 +70,8 @@ function logPanel(panel, ex, list, best, again) {
     const ref = prev?.sets[saved.length + i] || saved.at(-1) || prev?.sets.at(-1);
     return { weight: draft.v[i]?.weight ?? (ref ? fmtInput(ref.weight) : ''), reps: draft.v[i]?.reps ?? (ref ? String(ref.reps) : ''), touched: draft.v[i] != null };
   });
+  const sug = saved.length ? null : suggest(list.filter(s => s.date < date), ex, date);
+  const kgStep = loadStep(list, ex);
   const noteId = `${ex.id}|${date}`;
   const note = db.data.notes.get(noteId);
 
@@ -75,23 +79,26 @@ function logPanel(panel, ex, list, best, again) {
       <button type="button" data-step="-1" aria-label="Menos ${label}">−</button>
       <input inputmode="${name === 'weight' ? 'decimal' : 'numeric'}" name="${name}" value="${esc(value)}" aria-label="${label}" placeholder="–" autocomplete="off">
       <button type="button" data-step="1" aria-label="Más ${label}">+</button></div>`;
-  const line = (n, w, r, attrs, check) => `<li class="set" ${attrs}><span class="n">${n}</span>${stepper('weight', w, 'kilos')}${stepper('reps', r, 'repeticiones')}${check}</li>`;
+  const prIds = new Set([best.weight?.id, best.e1rm?.id].filter(Boolean));
+  const line = (n, w, r, attrs, check, pr) => `<li class="set" ${attrs}>${pr ? `<span class="n pr" role="img" aria-label="Récord">${TROPHY}</span>` : `<span class="n">${n}</span>`}${stepper('weight', w, 'kilos')}${stepper('reps', r, 'repeticiones')}${check}</li>`;
 
   panel.innerHTML = `
     <div class="last">${prev ? `<h2>Última sesión <span>${ago(prev.date)}</span></h2>
       <ol>${prev.sets.map(s => `<li>${s.weight ? `<b>${fmt(s.weight)}</b> kg × <b>${s.reps}</b>` : `<b>${s.reps}</b> reps`}</li>`).join('')}</ol>`
       : '<h2>Primera vez con este ejercicio</h2>'}
       ${prev && db.data.notes.get(`${ex.id}|${prev.date}`)?.text ? `<p>${esc(db.data.notes.get(`${ex.id}|${prev.date}`).text)}</p>` : ''}
-      ${best.weight ? `<dl><div><dt>Mejor marca</dt><dd>${setText(best.weight)}</dd></div>
+      ${best.weight ? `<dl><div><dt><span class="tro">${TROPHY}</span>Mejor marca</dt><dd>${setText(best.weight)}</dd></div>
         ${best.e1rm ? `<div><dt>1RM estimado</dt><dd>${fmt(best.e1rm.value, 1)} kg</dd></div>` : ''}
         <div><dt>Evolución</dt><dd>${trendText(trend(list))}</dd></div></dl>` : ''}
     </div>
+    ${sug ? `<div class="suggest" data-kind="${sug.kind}"><div><small>Sugerencia para ${date === isoDate() ? 'hoy' : 'esta sesión'}</small>
+      <b>${fmt(sug.weight)} kg × ${sug.reps}</b></div><button class="link" data-use>Usar</button><p>${esc(sug.reason)}</p></div>` : ''}
     <div class="session-head"><h2>${date === isoDate() ? 'Hoy' : 'Sesión del ' + shortDate(date)}</h2>
       <label class="datepick">Cambiar fecha<input type="date" value="${date}" max="${isoDate()}"></label></div>
     <div class="set-head" aria-hidden="true"><span></span><span>Kilos</span><span>Repeticiones</span><span></span></div>
     <ul class="sets">
       ${saved.map((s, i) => line(i + 1, fmtInput(s.weight), s.reps, `data-id="${esc(s.id)}"`,
-        `<button class="check on" data-remove aria-label="Serie guardada. Eliminar serie ${i + 1}">✓</button>`)).join('')}
+        `<button class="check on" data-remove aria-label="Serie guardada. Eliminar serie ${i + 1}">✓</button>`, prIds.has(s.id))).join('')}
       ${pending.map((p, i) => line(saved.length + i + 1, p.weight, p.reps, `data-pending="${i}"${p.touched ? ' data-touched' : ''}`,
         `<button class="check" data-save aria-label="Guardar serie ${saved.length + i + 1}">✓</button>`)).join('')}
     </ul>
@@ -126,8 +133,9 @@ function logPanel(panel, ex, list, best, again) {
     d.v.splice(index, 1);
     writeDraft(d.v, d.n === null ? null : d.n > 1 ? d.n - 1 : null);
     navigator.vibrate?.(30);
-    if (before.weight && v.weight > before.weight.weight) toast(`Récord de peso: ${fmt(v.weight)} kg`);
-    else if (before.e1rm && e1rm(v.weight, v.reps) > before.e1rm.value + 0.01) toast('Récord de 1RM estimado');
+    const rec = newRecord(before, v.weight, v.reps);
+    if (rec.any) celebrate(rec.weight && rec.e1rm ? 'Récord de peso y de 1RM' : rec.weight ? 'Récord de peso' : 'Récord de 1RM estimado',
+      rec.weight ? `${fmt(v.weight)} kg × ${v.reps}` : `${fmt(e1rm(v.weight, v.reps), 1)} kg estimados`);
     again();
   }
 
@@ -145,10 +153,20 @@ function logPanel(panel, ex, list, best, again) {
     const li = b.closest('.set');
     if (b.dataset.step) {
       const input = $('input', b.parentElement);
-      const step = input.name === 'weight' ? 2.5 : 1;
+      const step = input.name === 'weight' ? kgStep : 1;
       const next = Math.max(0, (parseNum(input.value) || 0) + step * Number(b.dataset.step));
       input.value = fmtInput(next);
       input.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (b.hasAttribute('data-use')) {
+      // Si la última vez bajaste peso entre series, la sugerencia solo es para la primera (la más pesada).
+      const pyramid = prev && !prev.sets.every(x => Math.abs(x.weight - prev.maxWeight) < 0.5);
+      rows().filter(r => !r.hasAttribute('data-touched')).slice(0, pyramid ? 1 : undefined).forEach(r => {
+        $('[name=weight]', r).value = fmtInput(sug.weight);
+        $('[name=reps]', r).value = String(sug.reps);
+        r.setAttribute('data-touched', '');
+      });
+      storeDraft();
+      again();
     } else if (b.hasAttribute('data-save')) guard(() => commit(li));
     else if (b.hasAttribute('data-remove')) guard(async () => {
       const sid = li.dataset.id;
@@ -241,3 +259,29 @@ function chartPanel(panel, ex, list, best, again) {
 }
 
 export const resetExercise = () => { current.id = null; };
+
+// Ajuste fino de la progresión de un ejercicio. Vacío = automático.
+function progressionForm(ex, again) {
+  const [lo, hi] = repRange({ name: ex.name }), step = loadStep([], { name: ex.name });
+  const d = sheet(`<form><h2>Progresión</h2>
+    <p class="muted">Al llegar al tope de repeticiones en casi todas las series, la app te sugiere subir peso. Deja vacío lo que quieras que decida sola.</p>
+    <label>Repeticiones mínimas<input name="repMin" inputmode="numeric" placeholder="${lo}" value="${ex.repMin || ''}"></label>
+    <label>Repeticiones máximas (tope)<input name="repMax" inputmode="numeric" placeholder="${hi}" value="${ex.repMax || ''}"></label>
+    <label>Salto de peso en kg (botones + y −)<input name="step" inputmode="decimal" placeholder="según tu historial (${String(step).replace('.', ',')})" value="${ex.step ? String(ex.step).replace('.', ',') : ''}"></label>
+    <p class="error" role="alert"></p>
+    <button class="btn primary">Guardar</button><button type="button" class="btn ghost" data-close>Cancelar</button></form>`);
+  const f = $('form', d);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const whole = n => f.elements[n].value.trim() === '' ? undefined : Number(f.elements[n].value);
+    const repMin = whole('repMin'), repMax = whole('repMax'), raw = f.elements.step.value.trim();
+    const step = raw === '' ? undefined : parseNum(raw);
+    const bad = [repMin, repMax].some(n => n !== undefined && !(Number.isInteger(n) && n >= 1 && n <= 100));
+    const error = $('.error', d);
+    if (bad || (repMin === undefined) !== (repMax === undefined)) return error.textContent = 'Pon las dos repeticiones (números enteros) o deja ambas vacías.';
+    if (repMin > repMax) return error.textContent = 'El mínimo no puede superar al tope.';
+    if (step !== undefined && !(step >= 0.1 && step <= 50)) return error.textContent = 'El salto debe estar entre 0,1 y 50 kg.';
+    await db.save('exercises', { ...db.data.exercises.get(ex.id), repMin, repMax, step });
+    d.close(); toast('Progresión guardada'); again();
+  };
+}

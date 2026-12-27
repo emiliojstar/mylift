@@ -60,3 +60,51 @@ test('fuerza relativa usa el peso corporal más cercano', () => {
   assert.ok(Math.abs(r[1].value - 88 / 80 * 100) < 1e-9);
   assert.equal(L.relativeStrength(list, [{ date: '2026-01-01', weight: 75 }]).length, 0);
 });
+
+import { records, newRecord, suggest, repRange, loadStep, weekSummary } from '../js/logic.js';
+const ses = (date, ...pairs) => ({ date, sets: pairs.map(([weight, reps]) => ({ weight, reps })), maxWeight: Math.max(...pairs.map(p => p[0])) });
+test('récord: solo con historial previo y solo si supera', () => {
+  const before = records([{ date: 'x', sets: [{ weight: 60, reps: 10 }], volume: 600 }]);
+  assert.equal(newRecord(before, 62.5, 5).weight, true);
+  assert.equal(newRecord(before, 60, 10).any, false);
+  assert.equal(newRecord(records([]), 100, 5).any, false);
+});
+test('progresión: multipower sube 2,5 al llegar al tope', () => {
+  const ex = { name: 'Press Banca Plano Multipower' };
+  const list = [ses('2026-12-01', [60, 10], [60, 10], [60, 9])];
+  const s = suggest(list, ex, '2026-12-08');
+  assert.equal(s.kind, 'up'); assert.equal(s.weight, 62.5); assert.equal(s.reps, 6);
+});
+test('progresión: lateral con mancuernas pide confirmar un salto grande', () => {
+  const ex = { name: 'Elevaciones Laterales Mancuerna', step: 2 };
+  const first = suggest([ses('2026-12-01', [6, 15], [6, 15], [6, 14])], ex, '2026-12-08');
+  assert.equal(first.kind, 'confirm'); assert.equal(first.weight, 6);
+  const second = suggest([ses('2026-12-01', [6, 15], [6, 15], [6, 15]), ses('2026-12-08', [6, 15], [6, 15], [6, 15])], ex, '2026-12-15');
+  assert.equal(second.kind, 'up'); assert.equal(second.weight, 8);
+});
+test('progresión: si no llegas al tope, mismo peso y una repetición más', () => {
+  const s = suggest([ses('2026-12-01', [80, 8], [80, 7], [80, 6])], { name: 'Press Pecho Basic Fit' }, '2026-12-08');
+  assert.equal(s.kind, 'reps'); assert.equal(s.weight, 80); assert.equal(s.reps, 8);
+});
+test('progresión: usa el siguiente peso que ya has usado y respeta el rango fijado', () => {
+  const list = [ses('2026-11-01', [20.3, 8]), ses('2026-12-01', [22.5, 12], [22.5, 12], [22.5, 12])];
+  assert.equal(suggest(list, { name: 'Remo Alto Banco Polea', repMin: 8, repMax: 12 }, '2026-12-08').kind, 'confirm');
+  const two = [ses('2026-11-01', [22.5, 12], [22.5, 12], [22.5, 12]), ses('2026-12-01', [22.5, 12], [22.5, 12], [22.5, 12])];
+  assert.equal(suggest(two, { name: 'Remo Alto Banco Polea', repMin: 8, repMax: 12 }, '2026-12-08').weight, 24.8);
+  assert.equal(loadStep([], { step: 1 }), 1);
+  assert.deepEqual(repRange({ name: 'Curl Alterno' }), [10, 15]);
+  assert.deepEqual(repRange({ name: 'Curl Alterno', repMin: 6, repMax: 8 }), [6, 8]);
+  assert.equal(suggest([], {}), null);
+  assert.equal(suggest([ses('2026-12-01', [0, 8])], {}), null);
+  assert.equal(suggest([ses('2026-10-01', [60, 12])], { name: 'Press' }, '2026-12-08').kind, 'hold');
+});
+test('resumen semanal: kilos, series, días y récords', () => {
+  const ex = [{ id: 'a', name: 'Press', muscle: 'pecho' }, { id: 'b', name: 'Curl', muscle: 'biceps' }];
+  const set = (exerciseId, date, weight, reps) => ({ exerciseId, date, weight, reps });
+  const sets = [set('a', '2026-12-10', 60, 10), set('a', '2026-12-21', 65, 10), set('a', '2026-12-21', 65, 8), set('b', '2026-12-23', 10, 10), set('b', '2026-12-15', 10, 10)];
+  const r = weekSummary(sets, ex, '2026-12-21');
+  assert.equal(r.kg, 65 * 10 + 65 * 8 + 100); assert.equal(r.prevKg, 100);
+  assert.equal(r.series, 3); assert.equal(r.days, 2); assert.equal(r.groups.pecho, 2); assert.equal(r.groups.biceps, 1);
+  assert.deepEqual(r.prs, [{ name: 'Press', weight: 65, prev: 60 }]);
+  assert.equal(r.top.name, 'Press');
+});

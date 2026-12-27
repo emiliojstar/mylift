@@ -1,8 +1,9 @@
 import * as db from './db.js';
 import { sessions, trend, records, isoDate, toDate, addDays, monthsAgo, GROUPS, groupOf, statRows, weekSets, frequency } from './logic.js';
-import { $, $$, esc, fmt, signed, setText, shortDate } from './ui.js';
+import { $, $$, esc, fmt, signed, setText, shortDate, toast } from './ui.js';
 import { setsByExercise } from './train.js';
 import { trendText } from './exercise.js';
+import { shareWeek } from './story.js';
 
 const state = { tab: 'evolution', open: new Set(), week: isoDate(), scope: 'month', ref: isoDate() };
 const STATUS = [['up', 'Mejorando', '▲'], ['flat', 'Estancado', '●'], ['down', 'Empeorando', '▼']];
@@ -66,7 +67,9 @@ function volume(panel, rows, again) {
     <div class="columns">${weeks.map(x => `<button data-week="${x.from}" aria-pressed="${x.from === w.from}" aria-label="Semana del ${shortDate(x.from)}: ${x.total} series">
       <span style="height:${x.total / top * 100}%">${keys.map(g => x.groups[g] ? `<i style="flex:${x.groups[g]};background:${GROUPS[g][1]}"></i>` : '').join('')}</span></button>`).join('')}</div>
     <div class="col-labels"><span>${dayMonth(weeks[0].from)}</span><span>${dayMonth(w.from)}</span></div>
+    <button class="btn primary" data-story>Compartir esta semana</button>
     <p class="fine">Semanas de lunes a domingo. Cada serie guardada cuenta una vez, en el grupo principal del ejercicio.</p>`;
+  $('[data-story]', panel).onclick = () => shareWeek(w.from).catch(() => toast('No se ha podido crear la imagen'));
   $$('[data-step]', panel).forEach(b => b.onclick = () => { state.week = addDays(w.from, 7 * Number(b.dataset.step)); again(); });
   $$('[data-week]', panel).forEach(b => b.onclick = () => { state.week = b.dataset.week; again(); });
 }

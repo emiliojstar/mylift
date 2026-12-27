@@ -158,3 +158,90 @@ export function relativeStrength(list, body) {
   }
   return out;
 }
+
+// ---------- Récords ----------
+// ¿Esta serie bate algún récord anterior? Solo cuenta si ya había historial con peso.
+export function newRecord(before, weight, reps) {
+  const w = !!(before.weight && before.weight.weight > 0 && weight > before.weight.weight);
+  const r = !!(before.e1rm && e1rm(weight, reps) > before.e1rm.value + 0.01);
+  return { weight: w, e1rm: r, any: w || r };
+}
+
+// ---------- Progresión ----------
+const ISOLATION = /elevacion|curl|extension|apertura|aductor|abductor|gemelo|abdominal|katana|trasero|predicador|martillo/;
+const HEAVY = /press|prensa|remo|jalon|dominada|fondos|hip thrust|sentadilla|muerto/;
+// Rango de repeticiones por ejercicio: el que fijes tú o, si no, uno según el tipo.
+export function repRange(ex) {
+  if (ex?.repMin && ex?.repMax && ex.repMin <= ex.repMax) return [ex.repMin, ex.repMax];
+  const n = norm(ex?.name || '');
+  if (ISOLATION.test(n)) return [10, 15];
+  if (HEAVY.test(n)) return [6, 10];
+  return [8, 12];
+}
+
+const round1 = n => Math.round(n * 10) / 10;
+const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// Salto de peso: el que fijes tú o el que muestran tus pesos reales (mediana de los saltos entre pesos usados).
+export function loadStep(list, ex) {
+  if (ex?.step > 0) return ex.step;
+  const ws = [...new Set(list.slice(-12).flatMap(s => s.sets.map(x => x.weight)).filter(w => w > 0))].sort((a, b) => a - b);
+  const jumps = ws.slice(1).map((w, i) => w - ws[i]).filter(d => d >= 0.5);
+  if (jumps.length >= 2) return round1(median(jumps));
+  const n = norm(ex?.name || '');
+  return /mancuerna|alterno|martillo|supino/.test(n) ? 2 : /multi|barra/.test(n) ? 2.5 : /polea|katana/.test(n) ? 2.3 : 5;
+}
+
+// Doble progresión: primero repeticiones dentro del rango, y al llegar al tope en la mayoría de series, subir peso.
+// Si el salto de peso es grande en proporción (más del 10 %), exige confirmarlo en dos sesiones seguidas.
+// Devuelve null si no hay sesión previa o el ejercicio no lleva peso.
+export function suggest(list, ex, today = isoDate()) {
+  const last = list.at(-1);
+  if (!last || !(last.maxWeight > 0)) return null;
+  const [lo, hi] = repRange(ex), step = loadStep(list, ex);
+  const cur = last.maxWeight;
+  const work = last.sets.filter(s => s.weight >= cur * 0.97);
+  const reps = work.map(s => s.reps), mid = median(reps);
+  const at = (ses, w) => { const k = ses.sets.filter(s => s.weight >= w * 0.97); return k.length && k.filter(s => s.reps >= hi).length >= Math.ceil(k.length * 2 / 3); };
+  const ready = at(last, cur);
+  const text = `${work.length === 1 ? 'Serie más pesada' : work.length + ' series pesadas'} con ${fmtKg(cur)}: ${reps.join(', ')} reps`;
+  if (daysBetween(last.date, today) > 35) return { kind: 'hold', weight: cur, reps: lo, reason: 'Hace tiempo que no lo haces: empieza con el último peso y sin prisa.' };
+  if (ready) {
+    const used = [...new Set(list.flatMap(s => s.sets.map(x => x.weight)))].filter(w => w > cur + 0.4).sort((a, b) => a - b);
+    const next = round1(used.find(w => w - cur <= step * 2.5) ?? cur + step);
+    const big = (next - cur) / cur > 0.1;
+    const prev = list.at(-2);
+    if (big && !(prev && at(prev, cur)))
+      return { kind: 'confirm', weight: cur, reps: hi, reason: `${text}. El salto a ${fmtKg(next)} es grande: repite el tope una sesión más y sube.` };
+    return { kind: 'up', weight: next, reps: lo, reason: `${text}. Has llegado al tope (${hi}): sube a ${fmtKg(next)} y vuelve a empezar desde ${lo}.` };
+  }
+  if (mid < lo) return { kind: 'hold', weight: cur, reps: lo, reason: `${text}. Aún por debajo del rango (${lo}–${hi}): mantén el peso hasta llegar a ${lo}.` };
+  const target = Math.min(hi, Math.round(mid) + 1);
+  return { kind: 'reps', weight: cur, reps: target, reason: `${text}. Mismo peso, intenta ${target} reps (tope ${hi}).` };
+}
+const fmtKg = n => `${String(round1(n)).replace('.', ',')} kg`;
+
+// ---------- Resumen semanal ----------
+export function weekSummary(sets, exercises, from) {
+  const to = addDays(from, 6), live = new Map(exercises.filter(e => !e.deleted).map(e => [e.id, e]));
+  const all = sets.filter(s => !s.deleted && live.has(s.exerciseId));
+  const kg = (a, b) => Math.round(all.filter(s => s.date >= a && s.date <= b).reduce((t, s) => t + s.weight * s.reps, 0));
+  const week = all.filter(s => s.date >= from && s.date <= to);
+  const groups = zero();
+  for (const s of week) groups[groupOf(live.get(s.exerciseId).muscle)]++;
+  const byEx = new Map();
+  for (const s of week) byEx.set(s.exerciseId, [...(byEx.get(s.exerciseId) || []), s]);
+  const prs = [], vol = [];
+  for (const [id, list] of byEx) {
+    const max = Math.max(...list.map(s => s.weight));
+    const before = all.filter(s => s.exerciseId === id && s.date < from).map(s => s.weight);
+    const prev = before.length ? Math.max(...before) : 0;
+    if (prev > 0 && max > prev) prs.push({ name: live.get(id).name, weight: max, prev });
+    vol.push({ name: live.get(id).name, kg: list.reduce((t, s) => t + s.weight * s.reps, 0) });
+  }
+  prs.sort((a, b) => b.weight / b.prev - a.weight / a.prev);
+  return {
+    from, to, kg: kg(from, to), prevKg: kg(addDays(from, -7), addDays(from, -1)), series: week.length,
+    days: new Set(week.map(s => s.date)).size, groups, prs, top: vol.sort((a, b) => b.kg - a.kg)[0] || null
+  };
+}

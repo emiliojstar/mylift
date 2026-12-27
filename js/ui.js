@@ -60,3 +60,18 @@ export function confirmSheet(title, text, label) {
     d.addEventListener('close', () => resolve(ok));
   });
 }
+
+// Trofeo para marcar récords.
+export const TROPHY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0V4z" fill="currentColor"/><path d="M7 6H4v1a4 4 0 0 0 3 3.9M17 6h3v1a4 4 0 0 1-3 3.9M12 14v4M8 20h8"/></svg>';
+
+// Aviso de récord: trofeo con destellos que se quita solo. No bloquea el uso de la pantalla.
+export function celebrate(title, detail) {
+  $('.pr-burst')?.remove();
+  const el = document.createElement('div');
+  el.className = 'pr-burst';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="pr-card"><span class="pr-icon">${TROPHY}</span><b>${esc(title)}</b><small>${esc(detail)}</small>${
+    Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30}deg"></i>`).join('')}</div>`;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2600);
+}
