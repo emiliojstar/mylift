@@ -1,5 +1,6 @@
+import * as db from './db.js';
 import { openDB } from './db.js';
-import { isoDate } from './logic.js';
+import { isoDate, daysBetween } from './logic.js';
 import { $, $$, toast } from './ui.js';
 import { trainView, resetSearch } from './train.js';
 import { dayView, setDay } from './day.js';
@@ -34,7 +35,15 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && isoDate() !== day) { day = isoDate(); setDay(day); resetExercise(); resetSearch(); route(); }
 });
 
-openDB().then(route).catch(err => {
+openDB().then(() => {
+  route();
+  // Recordatorio semanal: una vez al día como máximo y solo si hay datos que perder.
+  const last = localStorage.getItem('lastBackup'), today = isoDate();
+  if (db.all('sets').length && (!last || daysBetween(last, today) > 7) && localStorage.getItem('backupAsked') !== today) {
+    localStorage.setItem('backupAsked', today);
+    setTimeout(() => toast('Hace más de una semana de tu última copia', { label: 'Copiar', run: () => { location.hash = '#/datos'; } }), 800);
+  }
+}).catch(err => {
   console.error(err);
   $('#app').innerHTML = '<p class="empty">No se puede abrir la base de datos. Sal de la navegación privada y vuelve a abrir la app.</p>';
 });

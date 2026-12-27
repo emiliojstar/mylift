@@ -30,19 +30,20 @@ export function settingsView(root) {
   const last = localStorage.getItem('lastBackup');
   const sets = db.all('sets').length;
   const deleted = [...db.data.exercises.values()].filter(e => e.deleted);
-  const stale = sets && (!last || daysBetween(last, isoDate()) > 14);
+  const stale = sets && (!last || daysBetween(last, isoDate()) > 7);
   root.innerHTML = `<header class="top"><h1>Datos</h1></header>
     <p>Tienes <b>${db.all('exercises').length}</b> ejercicios, <b>${sets}</b> series y <b>${db.all('body').length}</b> registros corporales guardados en este dispositivo.</p>
     <h2>Copia de seguridad</h2>
-    <p class="${stale ? 'warn' : 'muted'}">${last ? `Última copia: ${ago(last)}.` : 'Todavía no has hecho ninguna copia.'} Si borras la app del iPhone, se borran sus datos: guarda la copia en iCloud Drive.</p>
-    <button class="btn primary" data-export>Exportar copia completa</button>
+    <p class="${stale ? 'warn' : 'muted'}">${last ? `Última copia: ${ago(last)}.` : 'Todavía no has hecho ninguna copia.'} Si borras la app del iPhone, se borran sus datos.</p>
+    <p class="fine">Se guarda siempre como <b>mylift-copia.json</b>. Elige <b>Guardar en Archivos</b>, entra en tu carpeta de Google Drive y pulsa <b>Reemplazar</b>: así queda una sola copia, sin acumular archivos.</p>
+    <button class="btn primary" data-export>Hacer copia ahora</button>
     <label class="btn file">Importar copia<input type="file" accept=".json,application/json"></label>
     <button class="btn ghost" data-csv>Exportar entrenamientos en CSV</button>
     <p class="fine">Importar añade lo que falte y actualiza lo que sea más reciente. No duplica ni borra lo que ya tienes.</p>
     ${deleted.length ? `<h2>Ejercicios eliminados</h2><ul class="trash">${deleted.map(e => `<li><span>${esc(e.name)}</span><button class="link" data-restore="${esc(e.id)}">Recuperar</button></li>`).join('')}</ul>` : ''}`;
 
   $('[data-export]', root).onclick = async () => {
-    if (await deliver(`mylift-copia-${isoDate()}.json`, JSON.stringify(db.snapshot()), 'application/json')) {
+    if (await deliver('mylift-copia.json', JSON.stringify(db.snapshot()), 'application/json')) {
       localStorage.setItem('lastBackup', isoDate());
       settingsView(root);
     }

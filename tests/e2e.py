@@ -129,16 +129,25 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     page.wait_for_selector('#sw-chart svg'); ok('del peso corporal' in page.inner_text('#strength'), 'fuerza frente a peso')
     shot(page, '06-cuerpo')
     page.goto(URL + '#/progreso'); page.wait_for_selector('.group'); page.click('.group summary'); shot(page, '07-evolucion')
-    page.click('[data-tab=volume]'); total = page.inner_text('.big-num b'); ok(total == '2', 'volumen de la semana'); page.click('[data-step="-1"]') if page.locator('[data-step="-1"]').is_enabled() else None
+    page.click('[data-tab=volume]'); total = page.inner_text('.big-num b'); ok(total == str(2 + (3 if datetime.date.today().weekday() >= 4 else 0)), 'volumen de la semana'); page.click('[data-step="-1"]') if page.locator('[data-step="-1"]').is_enabled() else None
     page.click('[data-tab=frequency]'); ok(page.locator('.tiles dd').count() == 3, 'frecuencia'); page.click('[data-scope=year]'); page.click('[data-scope=all]')
 
     page.goto(URL + '#/datos')
     with page.expect_download() as d: page.click('[data-export]')
+    ok(d.value.suggested_filename == 'mylift-copia.json', 'nombre de copia fijo')
     backup = Path(d.value.path()).read_text()
     ok(len(json.loads(backup)['sets']) == 5, 'copia de seguridad completa')
     copy = Path(profile) / 'copia.json'; copy.write_text(backup)
     page.set_input_files('input[type=file]', str(copy)); page.click('[data-ok]')
     page.wait_for_selector('.toast:has-text("0 nuevos, 0 actualizados")'); ok(True, 'reimportar no duplica')
+    # Recordatorio: sin copia reciente aparece una vez al día; el aviso lleva a Datos.
+    page.evaluate("localStorage.removeItem('lastBackup'); localStorage.removeItem('backupAsked')")
+    page.goto(URL + '#/'); page.reload()
+    page.wait_for_selector('.toast:has-text("última copia")'); ok(True, 'recordatorio de copia')
+    page.click('.toast button'); page.wait_for_selector('h1:has-text("Datos")'); ok(True, 'el aviso lleva a Datos')
+    page.reload(); page.wait_for_timeout(1500); ok(page.locator('.toast:has-text("última copia")').count() == 0, 'no repite el mismo día')
+    page.evaluate("localStorage.setItem('backupAsked',''); localStorage.setItem('lastBackup', new Date().toISOString().slice(0,10))")
+    page.reload(); page.wait_for_timeout(1500); ok(page.locator('.toast:has-text("última copia")').count() == 0, 'sin aviso con copia reciente')
     ctx.close()
 
     fresh = p.chromium.launch(); page = fresh.new_page(viewport={'width': 390, 'height': 844})
