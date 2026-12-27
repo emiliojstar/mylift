@@ -267,7 +267,7 @@ a.btn{display:flex}
 
 /* Muñeco */
 .avatar{margin:8px 0}
-.avatar-svg{display:block;width:100%;max-width:250px;margin:0 auto}
+.avatar-svg{display:block;width:100%;max-width:260px;margin:0 auto}
 .pills .gap{flex:1}
 .levels{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
 .levels li{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:8px 12px;border-left:4px solid var(--c);background:var(--s1);border-radius:0 10px 10px 0}
