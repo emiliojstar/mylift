@@ -264,3 +264,13 @@ a.btn{display:flex}
 .months small{color:var(--muted);font-size:12px}
 
 .story-img{display:block;width:100%;max-height:62dvh;object-fit:contain;border-radius:14px;margin-bottom:12px;background:var(--bg)}
+
+/* Muñeco */
+.avatar{margin:8px 0}
+.avatar-svg{display:block;width:100%;max-width:250px;margin:0 auto}
+.pills .gap{flex:1}
+.levels{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
+.levels li{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:8px 12px;border-left:4px solid var(--c);background:var(--s1);border-radius:0 10px 10px 0}
+.levels b{font:700 24px/1 var(--num);grid-row:span 2;align-self:center}
+.levels span{font-weight:600}
+.levels small{color:var(--muted);font-size:13px}

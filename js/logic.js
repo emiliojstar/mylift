@@ -241,7 +241,21 @@ export function weekSummary(sets, exercises, from) {
   }
   prs.sort((a, b) => b.weight / b.prev - a.weight / a.prev);
   return {
-    from, to, kg: kg(from, to), prevKg: kg(addDays(from, -7), addDays(from, -1)), series: week.length,
+    from, to, kg: kg(from, to), total: kg('0000-01-01', to), prevKg: kg(addDays(from, -7), addDays(from, -1)), series: week.length,
     days: new Set(week.map(s => s.date)).size, groups, prs, top: vol.sort((a, b) => b.kg - a.kg)[0] || null
   };
 }
+
+// ---------- Físico (muñeco) ----------
+// Series de referencia por grupo y semana. Las piernas suman cuatro músculos, por eso piden más.
+export const TARGETS = { pecho: 10, espalda: 10, hombros: 10, biceps: 10, triceps: 10, piernas: 16, abdomen: 10 };
+// Nivel de 0 a 1 de cada grupo: series de los últimos `days` días frente a la referencia semanal.
+export function physique(rows, today = isoDate(), days = 7) {
+  const from = addDays(today, -(days - 1)), weeks = days / 7;
+  const out = {};
+  for (const g of Object.keys(GROUPS)) out[g] = { series: 0, level: 0 };
+  for (const r of rows) if (r.date >= from && r.date <= today) out[r.group].series++;
+  for (const g in out) out[g].level = Math.min(1, out[g].series / (TARGETS[g] * weeks));
+  return out;
+}
+export const levelName = l => l === 0 ? 'Sin entrenar' : l < 0.5 ? 'Flojo' : l < 1 ? 'Trabajando' : 'Fuerte';

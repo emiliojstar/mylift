@@ -1,5 +1,6 @@
 import * as db from './db.js';
-import { bodyStats, parseNum, isoDate, sessions, relativeStrength } from './logic.js';
+import { bodyStats, parseNum, isoDate, sessions, relativeStrength, statRows, physique, levelName, GROUPS } from './logic.js';
+import { avatarSvg } from './avatar.js';
 import { setsByExercise } from './train.js';
 import { $, $$, esc, fmt, signed, shortDate, sheet, toast } from './ui.js';
 import { lineChart } from './charts.js';
@@ -7,6 +8,20 @@ import { PERIODS, inPeriod } from './exercise.js';
 
 const MEASURES = { pecho: 'Pecho', cintura: 'Cintura', cadera: 'Cadera', brazo: 'Brazo', muslo: 'Muslo', gemelo: 'Gemelo' };
 let period = 'all', strengthEx = null;
+const fis = { days: 7, view: 'front' };
+
+function physiquePanel(el) {
+  const rows = statRows(db.all('sets'), db.all('exercises'));
+  if (!rows.length) { el.innerHTML = '<p class="empty">Cuando apuntes series, el muñeco irá cogiendo forma.</p>'; return; }
+  const lv = physique(rows, isoDate(), fis.days);
+  el.innerHTML = `<div class="pills small" role="group" aria-label="Periodo del muñeco">${[[7, 'Semana'], [30, 'Mes']].map(([d, n]) => `<button data-days="${d}" aria-pressed="${fis.days === d}">${n}</button>`).join('')}
+    <span class="gap"></span>${[['front', 'Frente'], ['back', 'Espalda']].map(([v, n]) => `<button data-view="${v}" aria-pressed="${fis.view === v}">${n}</button>`).join('')}</div>
+    <div class="avatar">${avatarSvg(lv, fis.view)}
+    <ul class="levels">${Object.keys(GROUPS).map(g => `<li style="--c:${GROUPS[g][1]}"><span>${GROUPS[g][0]}</span><b>${lv[g].series}</b><small>${levelName(lv[g].level)}</small></li>`).join('')}</ul></div>
+    <p class="fine">Series de los últimos ${fis.days === 7 ? '7 días' : '30 días'} frente a unas 10 por grupo a la semana (16 en piernas). El color se intensifica y el músculo crece al acercarte a esa referencia; sin entrenar, queda apagado. De frente no se ven espalda ni tríceps.</p>`;
+  el.querySelectorAll('[data-days]').forEach(b => b.onclick = () => { fis.days = Number(b.dataset.days); physiquePanel(el); });
+  el.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { fis.view = b.dataset.view; physiquePanel(el); });
+}
 
 function form(entry = {}, again) {
   const last = bodyStats(db.all('body'))?.current;
@@ -78,6 +93,7 @@ export function bodyView(root) {
   const diff = v => v === null ? '–' : `${signed(v)} kg`;
   const stat = (n, v) => `<div><dt>${n}</dt><dd>${v}</dd></div>`;
   root.innerHTML = `<header class="top"><h1>Cuerpo</h1></header>
+    <h2>Tu físico</h2><div id="physique"></div>
     ${!s ? '<p class="empty">Apunta tu peso de hoy para empezar la gráfica.</p>' : `
     <div class="weight-now"><p><b>${fmt(s.current.weight)}</b> kg</p><span>${shortDate(s.current.date)}${s.previous ? `, ${signed(s.current.weight - s.previous.weight)} kg desde el anterior (${fmt(s.previous.weight)})` : ''}</span></div>
     <div class="chart"></div>
@@ -90,6 +106,7 @@ export function bodyView(root) {
       ${Object.keys(e.measures || {}).length ? `<span class="h-note">${Object.entries(e.measures).map(([k, v]) => `${MEASURES[k] || esc(k)} ${fmt(Number(v))}`).join(', ')}</span>` : ''}
       ${e.note ? `<span class="h-note">${esc(e.note)}</span>` : ''}</button></li>`).join('')}</ul>`}
     <div class="dock"><button class="btn primary" data-new>Apuntar peso</button></div>`;
+  physiquePanel($('#physique', root));
   if (s) strengthPanel($('#strength', root), s.list);
   if (s) lineChart($('.chart', root), inPeriod(s.list, period).map(e => ({ date: e.date, value: e.weight })), { unit: 'kg' });
   $$('[data-period]', root).forEach(b => b.onclick = () => { period = b.dataset.period; again(); });

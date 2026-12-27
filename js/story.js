@@ -1,77 +1,110 @@
 import * as db from './db.js';
-import { GROUPS, weekSummary, toDate } from './logic.js';
+import { weekSummary, toDate } from './logic.js';
 import { $, esc, fmt, sheet, toast } from './ui.js';
 
-const W = 1080, H = 1920, BG = '#141518', TEXT = '#f3f2ee', MUTED = '#a2a5ae', CARD = '#1e2025', GOLD = '#ffc933';
+// Imagen para historias: solo lo bueno, en grande y de un vistazo. Sin desglose por músculo ni cifras negativas.
+const W = 1080, H = 1920, GOLD = '#ffc933', CORAL = '#ff6b5e', GREEN = '#4fd18b';
 const day = iso => toDate(iso).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }).replace('.', '');
 const thousands = n => Math.round(n).toLocaleString('es-ES');
+const tons = kg => kg >= 10000 ? `${(kg / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} t` : `${thousands(kg)} kg`;
+const TROPHY = new Path2D('M7 4h10v5a5 5 0 0 1-10 0V4z');
+const TROPHY_LINES = new Path2D('M7 6H4v1a4 4 0 0 0 3 3.9M17 6h3v1a4 4 0 0 1-3 3.9M12 14v4M8 20h8');
 
-// Comparaciones reales con pesos conocidos (aprox.): el coche medio, 1,5 t; la moto, 200 kg.
+// Comparaciones con pesos conocidos (aproximados): coche medio 1,5 t; moto 200 kg.
 function compare(kg) {
-  if (kg >= 3000) return `Como levantar ${(kg / 1500).toFixed(1).replace('.', ',')} coches`;
+  if (kg >= 3000) return `Como levantar ${(kg / 1500).toLocaleString('es-ES', { maximumFractionDigits: 1 })} coches`;
   if (kg >= 400) return `Como levantar ${Math.round(kg / 200)} motos`;
   return '';
 }
 
 export async function drawStory(sum) {
-  await Promise.all(['700 100px "Barlow C"', '600 40px "Barlow C"', '500 40px Barlow', '600 40px Barlow'].map(f => document.fonts.load(f)));
+  await Promise.all(['700 100px "Barlow C"', '600 40px "Barlow C"', '600 40px Barlow'].map(f => document.fonts.load(f)));
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
   const font = (w, px, fam = 'Barlow C') => g.font = `${w} ${px}px "${fam}"`;
-  const text = (t, x, y, color = TEXT, align = 'left') => { g.fillStyle = color; g.textAlign = align; g.fillText(t, x, y); };
-  g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  const text = (t, x, y, color = '#fff', align = 'left') => { g.fillStyle = color; g.textAlign = align; g.fillText(t, x, y); };
+  const pill = (x, y, w, h, fill) => { g.fillStyle = fill; g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fill(); };
+  const glow = (color, blur, fn) => { g.save(); g.shadowColor = color; g.shadowBlur = blur; fn(); g.restore(); };
+
+  // Fondo: negro con resplandores y rayas diagonales
+  g.fillStyle = '#0d0e11'; g.fillRect(0, 0, W, H);
+  for (const [x, y, r, col] of [[860, 420, 900, 'rgba(255,107,94,.55)'], [120, 1500, 800, 'rgba(255,201,51,.30)'], [900, 1800, 600, 'rgba(165,121,245,.30)']]) {
+    const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  }
+  g.save(); g.rotate(-0.35); g.fillStyle = 'rgba(255,255,255,.045)';
+  for (let i = -6; i < 12; i++) g.fillRect(-600, i * 210, 3000, 70);
+  g.restore();
 
   // Cabecera
-  font(700, 56); text('MY LIFT', 80, 130);
-  font(600, 44); text(`${day(sum.from)} – ${day(sum.to)}`, W - 80, 130, MUTED, 'right');
+  pill(70, 84, 270, 84, GOLD); font(700, 58); text('MY LIFT', 205, 144, '#14110f', 'center');
+  font(600, 48); text(`${day(sum.from)} – ${day(sum.to)}`, W - 70, 142, 'rgba(255,255,255,.85)', 'right');
 
-  // Kilos movidos
-  font(600, 52); text('Esta semana he movido', 80, 330, MUTED);
-  font(700, 330); text(thousands(sum.kg), 70, 620);
-  const w = g.measureText(thousands(sum.kg)).width;
-  font(700, 96); text('kg', 90 + w, 620, MUTED);
-  let y = 700;
-  if (sum.prevKg > 0 && sum.kg > 0) {
-    const pct = Math.round((sum.kg - sum.prevKg) / sum.prevKg * 100);
-    font(700, 60); text(`${pct >= 0 ? '▲ +' : '▼ −'}${Math.abs(pct)} % que la semana anterior`, 80, y, pct >= 0 ? '#4fd18b' : '#ff7a6e');
-    y += 76;
-  }
+  // Kilos movidos, lo principal
+  font(700, 72); text('Esta semana he movido', 70, 330);
+  const num = thousands(sum.kg);
+  let size = 420;
+  font(700, size);
+  while (g.measureText(num).width > 800 && size > 200) { size -= 10; font(700, size); }
+  const nw = g.measureText(num).width, base = 330 + size * 0.88;
+  const grad = g.createLinearGradient(0, base - size * 0.8, 0, base);
+  grad.addColorStop(0, GOLD); grad.addColorStop(1, CORAL);
+  glow('rgba(255,107,94,.8)', 70, () => text(num, 60, base, grad));
+  font(700, 130); text('kg', 90 + nw, base, '#fff');
+
+  let y = base + 90;
   const comp = compare(sum.kg);
-  if (comp) { font(500, 46, 'Barlow'); text(comp, 80, y, MUTED); }
+  if (comp) {
+    font(700, 64); const w = g.measureText(comp).width + 80;
+    pill(70, y - 70, w, 104, 'rgba(255,255,255,.14)'); text(comp, 110, y, '#fff'); y += 130;
+  }
+  if (sum.prevKg > 0 && sum.kg > sum.prevKg) {
+    const t = `▲ +${Math.round((sum.kg - sum.prevKg) / sum.prevKg * 100)} % que la semana pasada`;
+    font(700, 56); const w = g.measureText(t).width + 80;
+    pill(70, y - 62, w, 92, GREEN); text(t, 110, y, '#0d0e11'); y += 110;
+  }
 
-  // Tres cifras
-  const tiles = [[sum.days, sum.days === 1 ? 'entreno' : 'entrenos'], [sum.series, sum.series === 1 ? 'serie' : 'series'], [sum.prs.length, sum.prs.length === 1 ? 'récord' : 'récords']];
+  // Cifras
+  const prsN = sum.prs.length;
+  const tiles = [[String(sum.days), sum.days === 1 ? 'entreno' : 'entrenos'], [String(sum.series), sum.series === 1 ? 'serie' : 'series'],
+    prsN ? [String(prsN), prsN === 1 ? 'récord' : 'récords'] : [tons(sum.total), 'en total']];
+  const ty = Math.max(y + 50, 960);
   tiles.forEach(([n, label], i) => {
-    const x = 80 + i * 296, tw = 272, ty = 860;
-    g.fillStyle = CARD; g.beginPath(); g.roundRect(x, ty, tw, 210, 28); g.fill();
-    font(700, 110); text(String(n), x + tw / 2, ty + 125, i === 2 && n ? GOLD : TEXT, 'center');
-    font(600, 40); text(label, x + tw / 2, ty + 180, MUTED, 'center');
+    const x = 70 + i * 316, tw = 292;
+    g.fillStyle = 'rgba(255,255,255,.09)'; g.beginPath(); g.roundRect(x, ty, tw, 250, 36); g.fill();
+    g.strokeStyle = i === 2 && prsN ? GOLD : 'rgba(255,255,255,.18)'; g.lineWidth = 3; g.stroke();
+    let sz = 140; font(700, sz); while (g.measureText(n).width > tw - 40 && sz > 60) { sz -= 6; font(700, sz); }
+    text(n, x + tw / 2, ty + 150, i === 2 && prsN ? GOLD : '#fff', 'center');
+    font(600, 46); text(label, x + tw / 2, ty + 214, 'rgba(255,255,255,.72)', 'center');
   });
 
-  // Series por grupo
-  const keys = Object.keys(GROUPS), max = Math.max(...keys.map(k => sum.groups[k]), 1);
-  font(700, 60); text('Series por grupo', 80, 1190);
-  keys.forEach((k, i) => {
-    const by = 1232 + i * 60, n = sum.groups[k];
-    font(600, 40, 'Barlow'); text(GROUPS[k][0], 80, by + 40, n ? TEXT : MUTED);
-    g.fillStyle = CARD; g.beginPath(); g.roundRect(290, by + 6, 600, 38, 19); g.fill();
-    if (n) { g.fillStyle = GROUPS[k][1]; g.beginPath(); g.roundRect(290, by + 6, Math.max(38, 600 * n / max), 38, 19); g.fill(); }
-    font(700, 44); text(String(n), W - 80, by + 42, n ? TEXT : MUTED, 'right');
-  });
-
-  // Récords
-  if (sum.prs.length) {
-    font(700, 60); text('Récords', 80, 1760);
+  // Récords o mejor ejercicio
+  const by = ty + 330;
+  // Recorta el nombre al ancho disponible para que no pise la cifra.
+  const name = (n, px = 48, max = 560) => { font(600, px, 'Barlow'); while (n.length > 4 && g.measureText(n).width > max) n = n.slice(0, -2).trimEnd() + '…'; return n; };
+  if (prsN) {
     sum.prs.slice(0, 2).forEach((p, i) => {
-      font(600, 42, 'Barlow'); text(p.name.length > 30 ? p.name.slice(0, 29) + '…' : p.name, 80, 1820 + i * 56, TEXT);
-      font(700, 44); text(`${fmt(p.weight)} kg`, W - 80, 1820 + i * 56, GOLD, 'right');
+      const yy = by + i * 150;
+      g.fillStyle = 'rgba(255,201,51,.14)'; g.beginPath(); g.roundRect(70, yy, W - 140, 126, 36); g.fill();
+      g.save(); g.translate(104, yy + 25); g.scale(3.2, 3.2); g.fillStyle = GOLD; g.strokeStyle = GOLD; g.lineWidth = 2; g.lineCap = 'round'; g.fill(TROPHY); g.stroke(TROPHY_LINES); g.restore();
+      const nm = name(p.name); font(600, 48, 'Barlow'); text(nm, 200, yy + 58, '#fff');
+      font(600, 38, 'Barlow'); text(`Récord · antes ${fmt(p.prev)} kg`, 200, yy + 104, 'rgba(255,255,255,.65)');
+      font(700, 72); text(`${fmt(p.weight)} kg`, W - 100, yy + 82, GOLD, 'right');
     });
   } else if (sum.top) {
-    font(700, 60); text('Ejercicio con más carga', 80, 1760);
-    font(600, 42, 'Barlow'); text(sum.top.name.length > 30 ? sum.top.name.slice(0, 29) + '…' : sum.top.name, 80, 1820, TEXT);
-    font(700, 44); text(`${thousands(sum.top.kg)} kg`, W - 80, 1820, MUTED, 'right');
+    g.fillStyle = 'rgba(255,255,255,.09)'; g.beginPath(); g.roundRect(70, by, W - 140, 150, 36); g.fill();
+    font(600, 38, 'Barlow'); text('Mi ejercicio estrella', 110, by + 54, 'rgba(255,255,255,.65)');
+    font(600, 52, 'Barlow'); text(name(sum.top.name, 52, 600), 110, by + 118, '#fff');
+    font(700, 68); text(`${thousands(sum.top.kg)} kg`, W - 100, by + 108, GOLD, 'right');
   }
+
+  // Total acumulado
+  font(600, 50); text('Desde que empecé llevo', W / 2, H - 190, 'rgba(255,255,255,.75)', 'center');
+  const tot = tons(sum.total);
+  font(700, 150);
+  const tg = g.createLinearGradient(0, H - 160, 0, H - 40); tg.addColorStop(0, GOLD); tg.addColorStop(1, CORAL);
+  glow('rgba(255,201,51,.6)', 50, () => text(tot, W / 2, H - 56, tg, 'center'));
   return c;
 }
 

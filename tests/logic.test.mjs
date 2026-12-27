@@ -104,7 +104,16 @@ test('resumen semanal: kilos, series, días y récords', () => {
   const sets = [set('a', '2026-12-10', 60, 10), set('a', '2026-12-21', 65, 10), set('a', '2026-12-21', 65, 8), set('b', '2026-12-23', 10, 10), set('b', '2026-12-15', 10, 10)];
   const r = weekSummary(sets, ex, '2026-12-21');
   assert.equal(r.kg, 65 * 10 + 65 * 8 + 100); assert.equal(r.prevKg, 100);
-  assert.equal(r.series, 3); assert.equal(r.days, 2); assert.equal(r.groups.pecho, 2); assert.equal(r.groups.biceps, 1);
+  assert.equal(r.total, 1970); assert.equal(r.series, 3); assert.equal(r.days, 2); assert.equal(r.groups.pecho, 2); assert.equal(r.groups.biceps, 1);
   assert.deepEqual(r.prs, [{ name: 'Press', weight: 65, prev: 60 }]);
   assert.equal(r.top.name, 'Press');
+});
+
+import { physique, levelName } from '../js/logic.js';
+test('físico: series de la ventana frente a la referencia', () => {
+  const rows = [...Array(5).fill({ date: '2026-12-27', group: 'pecho' }), { date: '2026-12-20', group: 'pecho' }, ...Array(12).fill({ date: '2026-12-22', group: 'espalda' })];
+  const w = physique(rows, '2026-12-27', 7), m = physique(rows, '2026-12-27', 30);
+  assert.equal(w.pecho.series, 5); assert.equal(w.pecho.level, 0.5); assert.equal(w.espalda.level, 1); assert.equal(w.piernas.level, 0);
+  assert.equal(m.pecho.series, 6); assert.ok(Math.abs(m.pecho.level - 6 / (10 * 30 / 7)) < 1e-9);
+  assert.equal(levelName(0), 'Sin entrenar'); assert.equal(levelName(0.49), 'Flojo'); assert.equal(levelName(0.5), 'Trabajando'); assert.equal(levelName(1), 'Fuerte');
 });

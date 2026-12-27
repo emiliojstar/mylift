@@ -1,6 +1,6 @@
 """Prueba de récord, sugerencia de progresión y resumen semanal con datos reales.
 Uso: python tests/features.py copia.json [carpeta_capturas]"""
-import functools, http.server, json, sys, tempfile, threading
+import base64, functools, http.server, json, sys, tempfile, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -65,5 +65,17 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
         data = page.evaluate('() => { const i = document.querySelector(".story-img"), c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext("2d").drawImage(i, 0, 0); return c.toDataURL("image/png"); }')
         import base64; (SHOTS / 'c-historia.png').write_bytes(base64.b64decode(data.split(',')[1]))
     shot(page, 'd-hoja')
+    page.click('dialog [data-close]')
+    page.evaluate("() => import('./js/story.js').then(m => m.shareWeek('2026-12-07'))")
+    page.wait_for_selector('.story-img'); page.wait_for_function('() => document.querySelector(".story-img").naturalWidth === 1080')
+    if SHOTS:
+        data = page.evaluate('() => { const i = document.querySelector(".story-img"), c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext("2d").drawImage(i, 0, 0); return c.toDataURL("image/png"); }')
+        (SHOTS / 'c2-historia-real.png').write_bytes(base64.b64decode(data.split(',')[1]))
+    page.click('dialog [data-close]')
+    # Muñeco
+    page.goto(URL + '#/cuerpo'); page.wait_for_selector('.avatar-svg'); ok(page.locator('.avatar-svg .tattoo').count() == 1, 'el muñeco lleva el tatuaje en el antebrazo')
+    ok(page.locator('.levels li').count() == 7, 'leyenda con los 7 grupos'); page.click('[data-days="30"]'); shot(page, 'e-munheco-mes')
+    page.locator('.avatar').screenshot(path=str(SHOTS / 'e-munheco-zoom.png')) if SHOTS else None
+    page.click('[data-view=back]'); ok(page.locator('.avatar-svg .tattoo').count() == 0, 'la espalda no muestra el tatuaje'); shot(page, 'f-munheco-espalda')
     ok(not errors, f'sin errores en consola {errors}')
     ctx.close()
