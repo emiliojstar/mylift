@@ -117,6 +117,25 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
 
     page.click('a.ex:has-text("Remo")'); page.click('.more'); page.click('[data-del]'); page.click('[data-ok]')
     page.wait_for_selector('.week'); page.goto(URL + '#/ejercicios'); page.wait_for_selector('#q'); ok(page.locator('a.ex:has-text("Remo")').count() == 0, 'eliminar ejercicio')
+    # Salud: se pega el texto del Atajo
+    hoy = datetime.date.today()
+    dias = [(hoy - datetime.timedelta(days=i)).isoformat() for i in range(9, -1, -1)]
+    lineas = ['#pasos-fecha'] + [f'{d}T12:00:00+01:00' for d in dias] + ['#pasos-valor'] + [str(5000 + i * 700) for i in range(10)]
+    lineas += ['#pulso-fecha'] + [f'{d}T12:00:00+01:00' for d in dias] + ['#pulso-valor'] + [str(62 + i % 4 * 3) for i in range(10)]
+    lineas += ['#sueno-inicio'] + [f'{d}T00:10:00+01:00' for d in dias] + ['#sueno-fin'] + [f'{d}T0{6 + i % 2}:40:00+01:00' for i, d in enumerate(dias)] + ['#sueno-fase'] + ['Básico'] * 10
+    page.goto(URL + '#/salud'); page.wait_for_selector('[data-paste]'); shot(page, 'salud-vacia')
+    def pegar(texto):
+        page.click('[data-manual]'); page.fill('dialog textarea', texto); page.click('dialog .btn.primary')
+    pegar('esto no es'); ok('no son datos' in page.locator('.toast').inner_text(), 'salud rechaza texto ajeno')
+    page.click('dialog [data-close]')
+    pegar('\n'.join(lineas)); page.wait_for_selector('[data-chart=steps] svg')
+    ok(page.locator('.chart svg').count() == 3, 'salud muestra las tres gráficas'); shot(page, 'salud-datos')
+    page.reload(); page.wait_for_selector('[data-chart=sleep] svg')
+    ok(True, 'los datos de salud se conservan al recargar')
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    page.evaluate('t => navigator.clipboard.writeText(t)', '\n'.join(lineas)); page.click('[data-paste]')
+    page.wait_for_selector('.toast'); ok('Sin cambios' in page.locator('.toast').inner_text(), 'pegar dos veces no duplica')
+
     page.goto(URL + '#/datos'); page.click('[data-restore]'); page.wait_for_timeout(200)
     page.goto(URL + '#/ejercicios'); ok(page.locator('a.ex:has-text("Remo")').count() == 1, 'recuperarlo')
 

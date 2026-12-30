@@ -259,3 +259,98 @@ export function physique(rows, today = isoDate(), days = 7) {
   return out;
 }
 export const levelName = l => l === 0 ? 'Sin entrenar' : l < 0.5 ? 'Flojo' : l < 1 ? 'Trabajando' : 'Fuerte';
+
+// ---- Salud: texto que copia el Atajo del iPhone ----
+const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+// Admite ISO 8601, 30/12/2026 8:05 y 30 dic 2026, 8:05. Se toma la hora local tal como viene escrita.
+export function healthDate(text) {
+  const t = norm(String(text));
+  let m, y, mo, d;
+  if ((m = t.match(/^(\d{4})-(\d\d)-(\d\d)/))) [, y, mo, d] = m;
+  else if ((m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/))) [, d, mo, y] = m;
+  else if ((m = t.match(/^(\d{1,2})(?: de)? ([a-z]{3})[a-z]*\.?(?: de)? (\d{4})/))) { d = m[1]; mo = MONTHS.indexOf(m[2]) + 1; y = m[3]; }
+  else return null;
+  if (String(y).length === 2) y = '20' + y;
+  const time = t.slice(m[0].length).match(/(\d{1,2}):(\d\d)(?::\d\d)?/);
+  const date = new Date(+y, mo - 1, +d, time ? +time[1] : 0, time ? +time[2] : 0);
+  return date.getMonth() === mo - 1 && date.getDate() === +d ? date : null;
+}
+
+const healthNumber = text => {
+  let s = String(text).trim().replace(/\s*[^\d.,\s]+.*$/, '').replace(/\s/g, '');
+  if (/^\d{1,3}([.,]\d{3})+$/.test(s)) s = s.replace(/[.,]/g, '');
+  const n = Number(s.replace(',', '.'));
+  return s && Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+// Devuelve { days: { fecha: {steps, hr, hrMin, hrMax, sleep} }, found: [...], problems: [...] }
+export function parseHealth(text) {
+  const blocks = {};
+  let key = null;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith('#')) blocks[key = norm(line.slice(1))] = [];
+    else if (key && line) blocks[key].push(line);
+  }
+  if (!Object.keys(blocks).some(k => /^(pasos|pulso|sueno)-/.test(k)))
+    throw new Error('Esto no son datos del Atajo. Ejecuta el Atajo y vuelve a pegar.');
+
+  const days = {}, found = [], problems = [];
+  const day = d => days[isoDate(d)] ||= {};
+  const pairs = (name, label) => {
+    const dates = blocks[name + '-fecha'] || [], values = blocks[name + '-valor'] || [];
+    if (dates.length !== values.length) { problems.push(`${label}: fechas y valores no cuadran`); return []; }
+    const list = dates.map((d, i) => [healthDate(d), healthNumber(values[i])]).filter(([d, v]) => d && v !== null);
+    if (dates.length && !list.length) problems.push(`${label}: no entiendo el formato`);
+    return list;
+  };
+
+  const steps = pairs('pasos', 'Pasos');
+  for (const [d, v] of steps) day(d).steps = (day(d).steps || 0) + v;
+  for (const k in days) days[k].steps = Math.round(days[k].steps);
+  if (steps.length) found.push('pasos');
+
+  const pulse = {};
+  for (const [d, v] of pairs('pulso', 'Pulso')) if (v >= 25 && v <= 250) (pulse[isoDate(d)] ||= []).push(v);
+  for (const [k, list] of Object.entries(pulse)) Object.assign(days[k] ||= {}, {
+    hr: Math.round(list.reduce((a, b) => a + b, 0) / list.length),
+    hrMin: Math.round(Math.min(...list)), hrMax: Math.round(Math.max(...list))
+  });
+  if (Object.keys(pulse).length) found.push('pulso');
+
+  const [from, to, stage] = ['inicio', 'fin', 'fase'].map(k => blocks['sueno-' + k] || []);
+  if (from.length !== to.length || from.length !== stage.length) problems.push('Sueño: las listas no cuadran');
+  else {
+    const nights = {};
+    let read = 0;
+    from.forEach((f, i) => {
+      const a = healthDate(f), b = healthDate(to[i]);
+      if (!a || !b || b <= a || b - a > 864e5) return;
+      read++;
+      if (/cama|bed|despiert|awake/.test(norm(stage[i]))) return;
+      // La noche cuenta en el día en que te despiertas (desde las 18:00, en el siguiente).
+      const wake = isoDate(b);
+      (nights[b.getHours() >= 18 ? addDays(wake, 1) : wake] ||= []).push([a.getTime(), b.getTime()]);
+    });
+    // Se unen los tramos solapados para no contar dos veces el mismo rato.
+    for (const [k, list] of Object.entries(nights)) {
+      list.sort((x, y) => x[0] - y[0]);
+      let total = 0, end = 0;
+      for (const [a, b] of list) { if (b > end) { total += b - Math.max(a, end); end = b; } }
+      (days[k] ||= {}).sleep = Math.round(total / 6e4);
+    }
+    if (Object.keys(nights).length) found.push('sueño');
+    else if (from.length) problems.push(read ? 'Sueño: solo hay tiempo en la cama o despierto' : 'Sueño: no entiendo el formato');
+  }
+  return { days, found, problems };
+}
+
+// Junta lo importado con lo guardado. En el borde de la ventana de 14 días el dato llega recortado: manda el guardado.
+export function mergeHealth(stored, incoming, today = isoDate()) {
+  const edge = addDays(today, -13);
+  return Object.entries(incoming).map(([date, v]) => {
+    const old = stored.get(date);
+    const row = { ...old, id: date, date, ...(old && date <= edge ? { ...v, ...old } : v) };
+    return { row, changed: !old || Object.keys(v).some(k => old[k] !== row[k]) };
+  }).filter(x => x.changed).map(x => x.row);
+}

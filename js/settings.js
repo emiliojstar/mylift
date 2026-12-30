@@ -32,7 +32,7 @@ export function settingsView(root) {
   const deleted = [...db.data.exercises.values()].filter(e => e.deleted);
   const stale = sets && (!last || daysBetween(last, isoDate()) > 7);
   root.innerHTML = `<header class="top"><h1>Datos</h1></header>
-    <p>Tienes <b>${db.all('exercises').length}</b> ejercicios, <b>${sets}</b> series y <b>${db.all('body').length}</b> registros corporales guardados en este dispositivo.</p>
+    <p>Tienes <b>${db.all('exercises').length}</b> ejercicios, <b>${sets}</b> series y <b>${db.all('body').length}</b> registros corporales guardados en este dispositivo${db.all('health').length ? `, y <b>${db.all('health').length}</b> días de salud` : ''}.</p>
     <h2>Copia de seguridad</h2>
     <p class="${stale ? 'warn' : 'muted'}">${last ? `Última copia: ${ago(last)}.` : 'Todavía no has hecho ninguna copia.'} Si borras la app del iPhone, se borran sus datos.</p>
     <p class="fine">Se guarda siempre como <b>mylift-copia.json</b>. Elige <b>Guardar en Archivos</b>, entra en tu carpeta de Google Drive y pulsa <b>Reemplazar</b>: así queda una sola copia, sin acumular archivos.</p>

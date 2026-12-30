@@ -1,10 +1,10 @@
 // Persistencia: IndexedDB con copia en memoria para que la interfaz sea instantánea.
 // Cada registro lleva id único, updatedAt y borrado lógico: es lo que necesitará la sincronización.
-export const STORES = ['exercises', 'sets', 'notes', 'body'];
+export const STORES = ['exercises', 'sets', 'notes', 'body', 'health'];
 import { MUSCLES } from './logic.js';
 
 const DB_NAME = 'mylift';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 let db;
 export const data = Object.fromEntries(STORES.map(s => [s, new Map()]));
 
@@ -71,11 +71,14 @@ const valid = {
   exercises: r => typeof r.name === 'string' && r.name.trim() && Object.hasOwn(MUSCLES, r.muscle),
   sets: r => validId(r.exerciseId) && num(r.order) && isDate(r.date) && num(r.weight) && num(r.reps),
   notes: r => typeof r.text === 'string',
-  body: r => isDate(r.date) && num(r.weight)
+  body: r => isDate(r.date) && num(r.weight),
+  health: r => isDate(r.date) && ['steps', 'sleep', 'hr', 'hrMin', 'hrMax'].every(k => r[k] === undefined || num(r[k]))
 };
 
 // Fusiona una copia: mismo id = mismo registro (gana el más reciente), así nunca se duplica.
 export async function merge(backup) {
+  // Las copias de la versión 1 no tienen datos de salud.
+  if (backup?.version === 1) backup = { health: [], ...backup };
   if (backup?.app !== 'mylift' || !STORES.every(s => Array.isArray(backup[s])))
     throw new Error('El archivo no es una copia de seguridad de MY LIFT.');
   if (backup.version > DB_VERSION)

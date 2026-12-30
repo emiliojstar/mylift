@@ -7,6 +7,7 @@ import { dayView, setDay } from './day.js';
 import { exerciseView, resetExercise } from './exercise.js';
 import { progressView } from './progress.js';
 import { bodyView } from './body.js';
+import { healthView } from './health.js';
 import { settingsView } from './settings.js';
 
 let day = isoDate();
@@ -19,9 +20,9 @@ function route() {
   $$('dialog').forEach(d => d.close());
   if (page !== 'ejercicio') resetExercise();
   // Desde otras secciones, un ejercicio se abre siempre en el día de hoy.
-  if (['progreso', 'cuerpo', 'datos'].includes(page)) setDay(isoDate());
+  if (['progreso', 'cuerpo', 'salud', 'datos'].includes(page)) setDay(isoDate());
   if (page !== 'ejercicios') resetSearch();
-  const views = { '': dayView, ejercicios: trainView, progreso: progressView, cuerpo: bodyView, datos: settingsView };
+  const views = { '': dayView, ejercicios: trainView, progreso: progressView, cuerpo: bodyView, salud: healthView, datos: settingsView };
   if (page === 'ejercicio') exerciseView(root, id);
   else (views[page] || dayView)(root);
   $$('.tabs a').forEach(a => a.toggleAttribute('aria-current', a.hash === `#/${page.startsWith('ejercicio') ? '' : page}`));
