@@ -123,8 +123,9 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     lineas = ['#pasos-fecha'] + [f'{d}T12:00:00+01:00' for d in dias] + ['#pasos-valor'] + [str(5000 + i * 700) for i in range(10)]
     lineas += ['#pulso-fecha'] + [f'{d}T12:00:00+01:00' for d in dias] + ['#pulso-valor'] + [str(62 + i % 4 * 3) for i in range(10)]
     lineas += ['#sueno-inicio'] + [f'{d}T00:10:00+01:00' for d in dias] + ['#sueno-fin'] + [f'{d}T0{6 + i % 2}:40:00+01:00' for i, d in enumerate(dias)] + ['#sueno-fase'] + ['Básico'] * 10
-    page.goto(URL + '#/salud'); page.wait_for_selector('[data-paste]'); shot(page, 'salud-vacia')
+    page.goto(URL + '#/salud'); page.wait_for_selector('.dock input[type=file]', state='attached'); shot(page, 'salud-vacia')
     def pegar(texto):
+        if page.locator('[data-manual]').is_hidden(): page.click('text=Con un Atajo')
         page.click('[data-manual]'); page.fill('dialog textarea', texto); page.click('dialog .btn.primary')
     pegar('esto no es'); ok('no son datos' in page.locator('.toast').inner_text(), 'salud rechaza texto ajeno')
     page.click('dialog [data-close]')
@@ -132,9 +133,29 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
     ok(page.locator('.chart svg').count() == 3, 'salud muestra las tres gráficas'); shot(page, 'salud-datos')
     page.reload(); page.wait_for_selector('[data-chart=sleep] svg')
     ok(True, 'los datos de salud se conservan al recargar')
-    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write']); page.click('text=Con un Atajo')
     page.evaluate('t => navigator.clipboard.writeText(t)', '\n'.join(lineas)); page.click('[data-paste]')
     page.wait_for_selector('.toast'); ok('Sin cambios' in page.locator('.toast').inner_text(), 'pegar dos veces no duplica')
+
+    # Exportación de la app Salud (zip con nombres en español)
+    import zipfile, io
+    def rec(tipo, ini, fin, valor, origen='Nothing X'):
+        return f'<Record type="{tipo}" sourceName="{origen}" startDate="{ini} +0100" endDate="{fin} +0100" value="{valor}"/>\n'
+    xml = '<?xml version="1.0" encoding="UTF-8"?>\n<HealthData>\n'
+    for d in dias:
+        xml += rec('HKQuantityTypeIdentifierStepCount', f'{d} 09:00:00', f'{d} 09:10:00', 8000)
+        xml += rec('HKQuantityTypeIdentifierStepCount', f'{d} 09:00:00', f'{d} 09:10:00', 7000, 'iPhone')
+        xml += rec('HKQuantityTypeIdentifierHeartRate', f'{d} 10:00:00', f'{d} 10:00:00', 70)
+        xml += rec('HKCategoryTypeIdentifierSleepAnalysis', f'{d} 00:00:00', f'{d} 08:00:00', 'HKCategoryValueSleepAnalysisAsleepCore')
+    xml += '</HealthData>'
+    zpath = Path(profile) / 'exportar.zip'
+    with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('apple_health_export/exportar_cda.xml', '<x/>' * 100000)
+        z.writestr('apple_health_export/exportar.xml', xml)
+    page.locator('.dock input[type=file]').set_input_files(str(zpath))
+    expect(page.locator('.weight-now').first).to_contain_text('8000')
+    ok('8 h 00' in page.locator('.weight-now').nth(1).inner_text(), 'importa el zip de Salud sin sumar dos veces los pasos')
+    shot(page, 'salud-zip')
 
     page.goto(URL + '#/datos'); page.click('[data-restore]'); page.wait_for_timeout(200)
     page.goto(URL + '#/ejercicios'); ok(page.locator('a.ex:has-text("Remo")').count() == 1, 'recuperarlo')

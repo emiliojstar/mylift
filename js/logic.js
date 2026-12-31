@@ -295,71 +295,81 @@ export function parseHealth(text) {
   if (!Object.keys(blocks).some(k => /^(pasos|pulso|sueno)-/.test(k)))
     throw new Error('Esto no son datos del Atajo. Ejecuta el Atajo y vuelve a pegar.');
 
-  const days = {}, found = [], problems = [];
-  const day = d => days[isoDate(d)] ||= {};
+  const c = healthCollector();
   const pairs = (name, label) => {
     const dates = blocks[name + '-fecha'] || [], values = blocks[name + '-valor'] || [];
-    if (dates.length !== values.length) { problems.push(`${label}: fechas y valores no cuadran`); return []; }
-    const list = dates.map((d, i) => [healthDate(d), healthNumber(values[i])]).filter(([d, v]) => d && v !== null);
-    if (dates.length && !list.length) problems.push(`${label}: no entiendo el formato`);
+    if (dates.length !== values.length) { c.problems.push(`${label}: fechas y valores no cuadran`); return []; }
+    const list = dates.map((d, i) => [d, values[i], i]).filter(([d, v]) => healthDate(d) && healthNumber(v) !== null);
+    if (dates.length && !list.length) c.problems.push(`${label}: no entiendo el formato`);
     return list;
   };
 
-  const steps = pairs('pasos', 'Pasos');
-  // iPhone y reloj cuentan los mismos pasos: con el origen, cada día se queda con el que más tiene.
-  const sources = blocks['pasos-origen'] || [], dates = blocks['pasos-fecha'] || [], values = blocks['pasos-valor'] || [];
-  const bySource = {};
-  if (sources.length === dates.length && dates.length === values.length) {
-    dates.forEach((t, i) => {
-      const d = healthDate(t), v = healthNumber(values[i]);
-      if (d && v !== null) { const s = bySource[isoDate(d)] ||= {}; s[sources[i]] = (s[sources[i]] || 0) + v; }
-    });
-    for (const [k, s] of Object.entries(bySource)) (days[k] ||= {}).steps = Math.round(Math.max(...Object.values(s)));
-  } else {
-    if (sources.length) problems.push('Pasos: el origen no cuadra, pueden salir duplicados');
-    for (const [d, v] of steps) day(d).steps = (day(d).steps || 0) + v;
-    for (const k in days) days[k].steps = Math.round(days[k].steps);
-  }
-  if (steps.length) found.push('pasos');
-
-  const pulse = {};
-  for (const [d, v] of pairs('pulso', 'Pulso')) if (v >= 25 && v <= 250) (pulse[isoDate(d)] ||= []).push(v);
-  for (const [k, list] of Object.entries(pulse)) Object.assign(days[k] ||= {}, {
-    hr: Math.round(list.reduce((a, b) => a + b, 0) / list.length),
-    hrMin: Math.round(Math.min(...list)), hrMax: Math.round(Math.max(...list))
-  });
-  if (Object.keys(pulse).length) found.push('pulso');
+  const steps = pairs('pasos', 'Pasos'), sources = blocks['pasos-origen'] || [];
+  const bySource = steps.length && sources.length === (blocks['pasos-fecha'] || []).length;
+  if (sources.length && steps.length && !bySource) c.problems.push('Pasos: el origen no cuadra, pueden salir duplicados');
+  for (const [d, v, i] of steps) c.steps(d, v, bySource ? sources[i] : '');
+  for (const [d, v] of pairs('pulso', 'Pulso')) c.pulse(d, v);
 
   const [from, to, stage] = ['inicio', 'fin', 'fase'].map(k => blocks['sueno-' + k] || []);
-  if (from.length !== to.length || from.length !== stage.length) problems.push('Sueño: las listas no cuadran');
-  else {
-    const nights = {};
-    let read = 0;
-    from.forEach((f, i) => {
-      const a = healthDate(f), b = healthDate(to[i]);
+  if (from.length !== to.length || from.length !== stage.length) c.problems.push('Sueño: las listas no cuadran');
+  else from.forEach((f, i) => c.sleep(f, to[i], stage[i]));
+  return c.result();
+}
+
+// Acumula las muestras según llegan, para no guardar cientos de miles en memoria.
+export function healthCollector() {
+  const stepDays = {}, pulseDays = {}, nights = {}, problems = [];
+  let sleepSamples = 0, sleepRead = 0;
+  return {
+    problems,
+    steps(date, value, source = '') {
+      const d = healthDate(date), v = healthNumber(value);
+      if (!d || v === null) return;
+      const s = stepDays[isoDate(d)] ||= {};
+      s[source] = (s[source] || 0) + v;
+    },
+    pulse(date, value) {
+      const d = healthDate(date), v = healthNumber(value);
+      if (!d || v === null || v < 25 || v > 250) return;
+      const p = pulseDays[isoDate(d)] ||= { sum: 0, n: 0, min: v, max: v };
+      p.sum += v; p.n++; p.min = Math.min(p.min, v); p.max = Math.max(p.max, v);
+    },
+    sleep(start, end, stage) {
+      sleepSamples++;
+      const a = healthDate(start), b = healthDate(end);
       if (!a || !b || b <= a || b - a > 864e5) return;
-      read++;
-      if (/cama|bed|despiert|awake/.test(norm(stage[i]))) return;
+      sleepRead++;
+      if (/cama|bed|despiert|awake/.test(norm(stage))) return;
       // La noche cuenta en el día en que te despiertas (desde las 18:00, en el siguiente).
       const wake = isoDate(b);
       (nights[b.getHours() >= 18 ? addDays(wake, 1) : wake] ||= []).push([a.getTime(), b.getTime()]);
-    });
-    // Se unen los tramos solapados para no contar dos veces el mismo rato.
-    for (const [k, list] of Object.entries(nights)) {
-      list.sort((x, y) => x[0] - y[0]);
-      let total = 0, end = 0;
-      for (const [a, b] of list) { if (b > end) { total += b - Math.max(a, end); end = b; } }
-      (days[k] ||= {}).sleep = Math.round(total / 6e4);
+    },
+    result() {
+      const days = {}, found = [];
+      // iPhone y reloj cuentan los mismos pasos: cada día se queda con el origen que más tiene.
+      for (const [k, s] of Object.entries(stepDays)) (days[k] ||= {}).steps = Math.round(Math.max(...Object.values(s)));
+      if (Object.keys(stepDays).length) found.push('pasos');
+      for (const [k, p] of Object.entries(pulseDays))
+        Object.assign(days[k] ||= {}, { hr: Math.round(p.sum / p.n), hrMin: Math.round(p.min), hrMax: Math.round(p.max) });
+      if (Object.keys(pulseDays).length) found.push('pulso');
+      // Se unen los tramos solapados para no contar dos veces el mismo rato.
+      for (const [k, list] of Object.entries(nights)) {
+        list.sort((x, y) => x[0] - y[0]);
+        let total = 0, end = 0;
+        for (const [a, b] of list) if (b > end) { total += b - Math.max(a, end); end = b; }
+        (days[k] ||= {}).sleep = Math.round(total / 6e4);
+      }
+      if (Object.keys(nights).length) found.push('sueño');
+      else if (sleepSamples) problems.push(sleepRead ? 'Sueño: solo hay tiempo en la cama o despierto' : 'Sueño: no entiendo el formato');
+      return { days, found, problems };
     }
-    if (Object.keys(nights).length) found.push('sueño');
-    else if (from.length) problems.push(read ? 'Sueño: solo hay tiempo en la cama o despierto' : 'Sueño: no entiendo el formato');
-  }
-  return { days, found, problems };
+  };
 }
 
 // Junta lo importado con lo guardado. En el borde de la ventana de 14 días el dato llega recortado: manda el guardado.
-export function mergeHealth(stored, incoming, today = isoDate()) {
-  const edge = addDays(today, -13);
+export function mergeHealth(stored, incoming, today = isoDate(), complete = false) {
+  // Una exportación completa no llega recortada: manda siempre.
+  const edge = complete ? '' : addDays(today, -13);
   return Object.entries(incoming).map(([date, v]) => {
     const old = stored.get(date);
     const row = { ...old, id: date, date, ...(old && date <= edge ? { ...v, ...old } : v) };
