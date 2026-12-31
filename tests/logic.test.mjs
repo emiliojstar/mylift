@@ -155,3 +155,9 @@ test('salud: texto ajeno, listas descuadradas y borde de la ventana', () => {
   const rows = mergeHealth(stored, { '2026-12-17': { steps: 50 }, '2026-12-30': { steps: 5000 } }, '2026-12-30');
   assert.deepEqual(rows.map(r => [r.date, r.steps]), [['2026-12-30', 5000]]);
 });
+
+test('salud: pasos de iPhone y reloj no se suman', () => {
+  const f = '#pasos-fecha\n2026-12-30T09:00\n2026-12-30T10:00\n2026-12-30T09:00\n#pasos-valor\n3000\n2000\n4200\n';
+  assert.equal(parseHealth(f + '#pasos-origen\nReloj\nReloj\niPhone').days['2026-12-30'].steps, 5000);
+  assert.equal(parseHealth(f).days['2026-12-30'].steps, 9200);
+});

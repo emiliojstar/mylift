@@ -306,8 +306,20 @@ export function parseHealth(text) {
   };
 
   const steps = pairs('pasos', 'Pasos');
-  for (const [d, v] of steps) day(d).steps = (day(d).steps || 0) + v;
-  for (const k in days) days[k].steps = Math.round(days[k].steps);
+  // iPhone y reloj cuentan los mismos pasos: con el origen, cada día se queda con el que más tiene.
+  const sources = blocks['pasos-origen'] || [], dates = blocks['pasos-fecha'] || [], values = blocks['pasos-valor'] || [];
+  const bySource = {};
+  if (sources.length === dates.length && dates.length === values.length) {
+    dates.forEach((t, i) => {
+      const d = healthDate(t), v = healthNumber(values[i]);
+      if (d && v !== null) { const s = bySource[isoDate(d)] ||= {}; s[sources[i]] = (s[sources[i]] || 0) + v; }
+    });
+    for (const [k, s] of Object.entries(bySource)) (days[k] ||= {}).steps = Math.round(Math.max(...Object.values(s)));
+  } else {
+    if (sources.length) problems.push('Pasos: el origen no cuadra, pueden salir duplicados');
+    for (const [d, v] of steps) day(d).steps = (day(d).steps || 0) + v;
+    for (const k in days) days[k].steps = Math.round(days[k].steps);
+  }
   if (steps.length) found.push('pasos');
 
   const pulse = {};

@@ -33,7 +33,7 @@ function manual(again) {
 
 const HELP = `<p>Se monta una vez en la app <b>Atajos</b>.</p>
   <ol>
-    <li><b>Buscar muestras de salud</b>: Tipo es <b>Pasos</b>; Fecha de inicio en los últimos <b>14 días</b>. Si aparece, filtra también Origen = la app del reloj, para no sumar los pasos del iPhone.</li>
+    <li><b>Buscar muestras de salud</b>: Tipo es <b>Pasos</b>; Fecha de inicio en los últimos <b>14 días</b>. No hace falta filtrar por origen.</li>
     <li>Otra igual con tipo <b>Frecuencia cardiaca</b>.</li>
     <li>Otra igual con tipo <b>Sueño</b>.</li>
     <li>Acción <b>Texto</b> con este contenido. Donde pone [ ] se inserta la variable de esa búsqueda y se elige el dato. En las fechas, formato <b>ISO 8601 con hora</b>.
@@ -41,6 +41,8 @@ const HELP = `<p>Se monta una vez en la app <b>Atajos</b>.</p>
 [Pasos: Fecha de inicio]
 #pasos-valor
 [Pasos: Valor]
+#pasos-origen
+[Pasos: Origen]
 #pulso-fecha
 [Pulso: Fecha de inicio]
 #pulso-valor
