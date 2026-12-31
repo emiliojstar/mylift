@@ -77,6 +77,7 @@ export function records(list) {
 export function trend(list, today = isoDate()) {
   if (!list.length) return { status: 'nodata' };
   if (daysBetween(list.at(-1).date, today) > 60) return { status: 'inactive' };
+  list = normalOnly(list);
   const useE1rm = list.slice(-6).every(s => s.e1rm > 0);
   const useReps = list.slice(-6).every(s => s.maxWeight === 0);
   const value = s => useReps ? s.maxReps : useE1rm ? s.e1rm : s.maxWeight;
@@ -167,6 +168,13 @@ export function newRecord(before, weight, reps) {
   return { weight: w, e1rm: r, any: w || r };
 }
 
+// Las series en dropset se hacen sin descanso y con fatiga: no sirven para comparar tu fuerza.
+// Sesiones con solo las series normales (las que eran todo dropset desaparecen).
+export function normalOnly(list) {
+  if (!list.some(s => s.sets.some(x => x.drop))) return list;
+  return sessions(list.flatMap(s => s.sets.filter(x => !x.drop)));
+}
+
 // ---------- Progresión ----------
 const ISOLATION = /elevacion|curl|extension|apertura|aductor|abductor|gemelo|abdominal|katana|trasero|predicador|martillo/;
 const HEAVY = /press|prensa|remo|jalon|dominada|fondos|hip thrust|sentadilla|muerto/;
@@ -185,6 +193,7 @@ const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1;
 // Salto de peso: el que fijes tú o el que muestran tus pesos reales (mediana de los saltos entre pesos usados).
 export function loadStep(list, ex) {
   if (ex?.step > 0) return ex.step;
+  list = normalOnly(list);
   const ws = [...new Set(list.slice(-12).flatMap(s => s.sets.map(x => x.weight)).filter(w => w > 0))].sort((a, b) => a - b);
   const jumps = ws.slice(1).map((w, i) => w - ws[i]).filter(d => d >= 0.5);
   if (jumps.length >= 2) return round1(median(jumps));
@@ -196,6 +205,8 @@ export function loadStep(list, ex) {
 // Si el salto de peso es grande en proporción (más del 10 %), exige confirmarlo en dos sesiones seguidas.
 // Devuelve null si no hay sesión previa o el ejercicio no lleva peso.
 export function suggest(list, ex, today = isoDate()) {
+  const done = list.at(-1)?.date;
+  list = normalOnly(list);
   const last = list.at(-1);
   if (!last || !(last.maxWeight > 0)) return null;
   const [lo, hi] = repRange(ex), step = loadStep(list, ex);
@@ -205,7 +216,7 @@ export function suggest(list, ex, today = isoDate()) {
   const at = (ses, w) => { const k = ses.sets.filter(s => s.weight >= w * 0.97); return k.length && k.filter(s => s.reps >= hi).length >= Math.ceil(k.length * 2 / 3); };
   const ready = at(last, cur);
   const text = `${work.length === 1 ? 'Serie más pesada' : work.length + ' series pesadas'} con ${fmtKg(cur)}: ${reps.join(', ')} reps`;
-  if (daysBetween(last.date, today) > 35) return { kind: 'hold', weight: cur, reps: lo, reason: 'Hace tiempo que no lo haces: empieza con el último peso y sin prisa.' };
+  if (daysBetween(done, today) > 35) return { kind: 'hold', weight: cur, reps: lo, reason: 'Hace tiempo que no lo haces: empieza con el último peso y sin prisa.' };
   if (ready) {
     const used = [...new Set(list.flatMap(s => s.sets.map(x => x.weight)))].filter(w => w > cur + 0.4).sort((a, b) => a - b);
     const next = round1(used.find(w => w - cur <= step * 2.5) ?? cur + step);
@@ -221,21 +232,25 @@ export function suggest(list, ex, today = isoDate()) {
 }
 const fmtKg = n => `${String(round1(n)).replace('.', ',')} kg`;
 
-// Estancamiento: 6 sesiones y 6 semanas sin mejorar (más peso, mejor 1RM estimado o más repeticiones con el mismo peso).
-// No cuenta si vienes de un parón: hueco de más de 28 días entre sesiones o sin hacerlo desde hace 35.
-export const STALL = { sessions: 6, days: 42 };
+// Estancamiento: 6 sesiones y 6 semanas sin superar lo que habías hecho en los 90 días anteriores
+// (más peso, mejor 1RM estimado o más repeticiones con ese peso o más). Las series en dropset no cuentan.
+// No avisa si vienes de un parón: hueco de más de 28 días entre sesiones o sin hacerlo desde hace 35.
+export const STALL = { sessions: 6, days: 42, memory: 90 };
 export function stalled(list, today = isoDate()) {
-  if (list.length <= STALL.sessions || daysBetween(list.at(-1).date, today) > 35) return null;
-  const seen = [];
-  let maxW = 0, maxE = 0, from = 0;
+  if (!list.length || daysBetween(list.at(-1).date, today) > 35) return null;
+  list = normalOnly(list);
+  if (list.length <= STALL.sessions) return null;
+  let seen = [], from = 0;
   list.forEach((ses, i) => {
     // Tras un parón se vuelve a contar desde la vuelta.
     if (i && daysBetween(list[i - 1].date, ses.date) > 28) from = i;
+    seen = seen.filter(x => daysBetween(x.date, ses.date) <= STALL.memory);
     for (const { weight, reps } of ses.sets) {
-      const e = e1rm(weight, reps);
-      if (weight > maxW || e > maxE + 0.01 || !seen.some(x => x.weight >= weight && x.reps >= reps) && weight >= maxW) from = i;
-      seen.push({ weight, reps });
-      maxW = Math.max(maxW, weight); maxE = Math.max(maxE, e);
+      const better = !seen.length || weight > Math.max(...seen.map(x => x.weight))
+        || e1rm(weight, reps) > Math.max(...seen.map(x => e1rm(x.weight, x.reps))) + 0.01
+        || seen.some(x => x.weight === weight) && !seen.some(x => x.weight >= weight && x.reps >= reps);
+      if (better) from = i;
+      seen.push({ date: ses.date, weight, reps });
     }
   });
   const count = list.length - 1 - from, days = daysBetween(list[from].date, list.at(-1).date);

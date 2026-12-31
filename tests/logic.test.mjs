@@ -132,3 +132,10 @@ test('estancamiento: 6 sesiones y 6 semanas sin mejorar', () => {
   assert.equal(L.stalled(ses([0, 1, 2, 3, 4, 10, 11, 12].map(i => [i, 80, 8])), day(12)), null);
   assert.equal(L.stalled(flat, day(20)), null);
 });
+
+test('dropset: no cuenta para sugerencia ni estancamiento', () => {
+  const ex = { name: 'Curl', repMin: 8, repMax: 12 };
+  const list = L.sessions([set('2026-12-01', 20, 10), { ...set('2026-12-01', 14, 8), drop: true }, { ...set('2026-12-08', 12, 8), drop: true }]);
+  assert.equal(L.normalOnly(list).length, 1);
+  assert.equal(L.suggest(list, ex, '2026-12-10').weight, 20);
+});

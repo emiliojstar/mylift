@@ -18,7 +18,7 @@ export const ago = iso => {
   if (d > 1 && d < 7) return `hace ${d} días`;
   return shortDate(iso);
 };
-export const setText = s => s.weight ? `${fmt(s.weight)}×${s.reps}` : `${s.reps} reps`;
+export const setText = s => (s.weight ? `${fmt(s.weight)}×${s.reps}` : `${s.reps} reps`) + (s.drop ? ' ↓' : '');
 export const muscleColor = m => (MUSCLES[m] || ['', '#888'])[1];
 export const muscleName = m => (MUSCLES[m] || [m])[0];
 export const tag = m => `<span class="tag" style="--c:${muscleColor(m)}">${esc(muscleName(m))}</span>`;

@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { sessions, records, trend, e1rm, parseNum, isoDate, monthsAgo, newRecord, suggest, loadStep, repRange, stalled } from './logic.js';
+import { sessions, records, trend, e1rm, parseNum, isoDate, monthsAgo, newRecord, suggest, loadStep, repRange, stalled, normalOnly } from './logic.js';
 import { $, $$, esc, fmt, signed, ago, shortDate, setText, tag, muscleColor, toast, sheet, confirmSheet, celebrate, TROPHY } from './ui.js';
 import { lineChart } from './charts.js';
 import { exerciseForm } from './exercise-form.js';
@@ -68,11 +68,11 @@ function logPanel(panel, ex, list, best, again) {
   const planned = draft.n ?? Math.max(draft.v.length, prev ? prev.sets.length - saved.length : 0, saved.length ? 0 : 1);
   const pending = Array.from({ length: planned }, (_, i) => {
     const ref = prev?.sets[saved.length + i] || saved.at(-1) || prev?.sets.at(-1);
-    return { weight: draft.v[i]?.weight ?? (ref ? fmtInput(ref.weight) : ''), reps: draft.v[i]?.reps ?? (ref ? String(ref.reps) : ''), touched: draft.v[i] != null };
+    return { weight: draft.v[i]?.weight ?? (ref ? fmtInput(ref.weight) : ''), reps: draft.v[i]?.reps ?? (ref ? String(ref.reps) : ''), drop: !!draft.v[i]?.drop, touched: draft.v[i] != null };
   });
   const sug = saved.length ? null : suggest(list.filter(s => s.date < date), ex, date);
   const kgStep = loadStep(list, ex);
-  const stall = saved.length ? null : stalled(list.filter(s => s.date < date), date);
+  const stall = saved.length || sug?.kind === 'up' ? null : stalled(list.filter(s => s.date < date), date);
   const noteId = `${ex.id}|${date}`;
   const note = db.data.notes.get(noteId);
 
@@ -81,11 +81,11 @@ function logPanel(panel, ex, list, best, again) {
       <input inputmode="${name === 'weight' ? 'decimal' : 'numeric'}" name="${name}" value="${esc(value)}" aria-label="${label}" placeholder="–" autocomplete="off">
       <button type="button" data-step="1" aria-label="Más ${label}">+</button></div>`;
   const prIds = new Set([best.weight?.id, best.e1rm?.id].filter(Boolean));
-  const line = (n, w, r, attrs, check, pr) => `<li class="set" ${attrs}>${pr ? `<span class="n pr" role="img" aria-label="Récord">${TROPHY}</span>` : `<span class="n">${n}</span>`}${stepper('weight', w, 'kilos')}${stepper('reps', r, 'repeticiones')}${check}</li>`;
+  const line = (n, w, r, attrs, check, pr, drop) => `<li class="set" ${attrs}><button type="button" class="mark" data-dropset aria-pressed="${!!drop}" aria-label="Serie ${n} en dropset">${pr ? `<span class="n pr" role="img" aria-label="Récord">${TROPHY}</span>` : `<span class="n">${n}</span>`}${DROP}</button>${stepper('weight', w, 'kilos')}${stepper('reps', r, 'repeticiones')}${check}</li>`;
 
   panel.innerHTML = `
     <div class="last">${prev ? `<h2>Última sesión <span>${ago(prev.date)}</span></h2>
-      <ol>${prev.sets.map(s => `<li>${s.weight ? `<b>${fmt(s.weight)}</b> kg × <b>${s.reps}</b>` : `<b>${s.reps}</b> reps`}</li>`).join('')}</ol>`
+      <ol>${prev.sets.map(s => `<li>${s.weight ? `<b>${fmt(s.weight)}</b> kg × <b>${s.reps}</b>` : `<b>${s.reps}</b> reps`}${s.drop ? DROP : ''}</li>`).join('')}</ol>`
       : '<h2>Primera vez con este ejercicio</h2>'}
       ${prev && db.data.notes.get(`${ex.id}|${prev.date}`)?.text ? `<p>${esc(db.data.notes.get(`${ex.id}|${prev.date}`).text)}</p>` : ''}
       ${best.weight ? `<dl><div><dt><span class="tro">${TROPHY}</span>Mejor marca</dt><dd>${setText(best.weight)}</dd></div>
@@ -101,15 +101,17 @@ function logPanel(panel, ex, list, best, again) {
     <div class="set-head" aria-hidden="true"><span></span><span>Kilos</span><span>Repeticiones</span><span></span></div>
     <ul class="sets">
       ${saved.map((s, i) => line(i + 1, fmtInput(s.weight), s.reps, `data-id="${esc(s.id)}"`,
-        `<button class="check on" data-remove aria-label="Serie guardada. Eliminar serie ${i + 1}">✓</button>`, prIds.has(s.id))).join('')}
+        `<button class="check on" data-remove aria-label="Serie guardada. Eliminar serie ${i + 1}">✓</button>`, prIds.has(s.id), s.drop)).join('')}
       ${pending.map((p, i) => line(saved.length + i + 1, p.weight, p.reps, `data-pending="${i}"${p.touched ? ' data-touched' : ''}`,
-        `<button class="check" data-save aria-label="Guardar serie ${saved.length + i + 1}">✓</button>`)).join('')}
+        `<button class="check" data-save aria-label="Guardar serie ${saved.length + i + 1}">✓</button>`, false, p.drop)).join('')}
     </ul>
+    <p class="fine">Toca ${DROP} en las series que hagas en dropset (sin descanso). No cuentan para la sugerencia ni para la evolución.</p>
     <div class="row-actions"><button class="btn ghost" data-add>Añadir serie</button>
       ${pending.length > (saved.length ? 0 : 1) ? '<button class="link" data-drop>Quitar pendiente</button>' : ''}</div>
     <label class="note">Nota de la sesión<textarea rows="2" placeholder="Sensaciones, ajustes…">${esc(note?.text || '')}</textarea></label>`;
 
-  const values = li => ({ weight: $('[name=weight]', li).value, reps: $('[name=reps]', li).value });
+  const isDrop = li => $('[data-dropset]', li).getAttribute('aria-pressed') === 'true';
+  const values = li => ({ weight: $('[name=weight]', li).value, reps: $('[name=reps]', li).value, ...(isDrop(li) && { drop: true }) });
   const read = li => {
     const v = values(li);
     const weight = v.weight.trim() === '' ? 0 : parseNum(v.weight), reps = parseNum(v.reps);
@@ -130,7 +132,7 @@ function logPanel(panel, ex, list, best, again) {
     if (row) { if (v.weight !== row.weight || v.reps !== row.reps) await db.save('sets', { ...row, ...v }); return; }
     const before = records(sessions(db.all('sets').filter(s => s.exerciseId === ex.id)));
     const order = saved.length ? Math.max(...saved.map(s => s.order)) + 1 : 0;
-    await db.save('sets', { exerciseId: ex.id, date, order, ...v });
+    await db.save('sets', { exerciseId: ex.id, date, order, ...v, ...(isDrop(li) && { drop: true }) });
     // La fila guardada sale del borrador; las demás conservan lo que hubieras escrito.
     const d = readDraft(), index = rows().indexOf(li);
     d.v.splice(index, 1);
@@ -154,7 +156,12 @@ function logPanel(panel, ex, list, best, again) {
     const b = e.target.closest('button');
     if (!b) return;
     const li = b.closest('.set');
-    if (b.dataset.step) {
+    if (b.hasAttribute('data-dropset')) {
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', on);
+      if (li.dataset.id) guard(async () => { await db.save('sets', { ...db.data.sets.get(li.dataset.id), drop: on }); again(); });
+      else { li.setAttribute('data-touched', ''); storeDraft(); }
+    } else if (b.dataset.step) {
       const input = $('input', b.parentElement);
       const step = input.name === 'weight' ? kgStep : 1;
       const next = Math.max(0, (parseNum(input.value) || 0) + step * Number(b.dataset.step));
@@ -206,6 +213,7 @@ function logPanel(panel, ex, list, best, again) {
   panel.onfocusin = e => { if (e.target.matches('.stepper input')) e.target.select(); };
 }
 
+const DROP = '<svg class="drop" viewBox="0 0 16 16" aria-label="dropset" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l5 4 5-4M3 9l5 4 5-4"/></svg>';
 const fmtInput = n => String(Math.round(n * 100) / 100).replace('.', ',');
 export const trendText = t => t.status === 'up' ? `<span class="up">▲ ${signed(t.pct)} %</span>`
   : t.status === 'down' ? `<span class="down">▼ ${signed(t.pct)} %</span>`
@@ -242,7 +250,7 @@ function chartPanel(panel, ex, list, best, again) {
   if (!list.length) { panel.innerHTML = '<p class="empty">Apunta tu primera sesión para ver la gráfica.</p>'; return; }
   const metrics = { maxWeight: ['Peso', 'kg'], maxReps: ['Reps', 'reps'], totalReps: ['Reps totales', 'reps'], e1rm: ['1RM est.', 'kg'] };
   const [, unit] = metrics[current.metric];
-  const points = inPeriod(list, current.period).map(s => ({ date: s.date, value: s[current.metric] })).filter(p => current.metric !== 'e1rm' || p.value > 0);
+  const points = inPeriod(current.metric === 'totalReps' ? list : normalOnly(list), current.period).map(s => ({ date: s.date, value: s[current.metric] })).filter(p => current.metric !== 'e1rm' || p.value > 0);
   const rec = (title, value, date) => `<li><span>${title}</span><b>${value}</b><small>${shortDate(date)}</small></li>`;
   panel.innerHTML = `
     <div class="pills" role="group" aria-label="Qué medir">${Object.entries(metrics).map(([k, [n]]) => `<button data-metric="${k}" aria-pressed="${current.metric === k}">${n}</button>`).join('')}</div>

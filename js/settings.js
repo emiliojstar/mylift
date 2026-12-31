@@ -22,8 +22,8 @@ export function csv() {
   const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
   const rows = db.all('sets').filter(s => !db.data.exercises.get(s.exerciseId)?.deleted)
     .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
-    .map(s => { const e = db.data.exercises.get(s.exerciseId); return [s.date, q(e?.name), q(e?.muscle), s.weight, s.reps, q(db.data.notes.get(`${s.exerciseId}|${s.date}`)?.text)].join(','); });
-  return '﻿Fecha,Ejercicio,Grupo,Peso (kg),Repeticiones,Nota de la sesión\n' + rows.join('\n');
+    .map(s => { const e = db.data.exercises.get(s.exerciseId); return [s.date, q(e?.name), q(e?.muscle), s.weight, s.reps, s.drop ? 'sí' : '', q(db.data.notes.get(`${s.exerciseId}|${s.date}`)?.text)].join(','); });
+  return '﻿Fecha,Ejercicio,Grupo,Peso (kg),Repeticiones,Dropset,Nota de la sesión\n' + rows.join('\n');
 }
 
 export function settingsView(root) {
