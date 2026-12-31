@@ -274,3 +274,6 @@ a.btn{display:flex}
 .levels b{font:700 24px/1 var(--num);grid-row:span 2;align-self:center}
 .levels span{font-weight:600}
 .levels small{color:var(--muted);font-size:13px}
+
+.stall{border-left:3px solid #ff9838;background:var(--s1);border-radius:12px;padding:12px 14px;margin-top:12px}
+.stall p{color:var(--muted);font-size:13px;margin-top:4px}

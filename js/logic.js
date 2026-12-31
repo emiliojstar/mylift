@@ -221,6 +221,27 @@ export function suggest(list, ex, today = isoDate()) {
 }
 const fmtKg = n => `${String(round1(n)).replace('.', ',')} kg`;
 
+// Estancamiento: 6 sesiones y 6 semanas sin mejorar (más peso, mejor 1RM estimado o más repeticiones con el mismo peso).
+// No cuenta si vienes de un parón: hueco de más de 28 días entre sesiones o sin hacerlo desde hace 35.
+export const STALL = { sessions: 6, days: 42 };
+export function stalled(list, today = isoDate()) {
+  if (list.length <= STALL.sessions || daysBetween(list.at(-1).date, today) > 35) return null;
+  const seen = [];
+  let maxW = 0, maxE = 0, from = 0;
+  list.forEach((ses, i) => {
+    // Tras un parón se vuelve a contar desde la vuelta.
+    if (i && daysBetween(list[i - 1].date, ses.date) > 28) from = i;
+    for (const { weight, reps } of ses.sets) {
+      const e = e1rm(weight, reps);
+      if (weight > maxW || e > maxE + 0.01 || !seen.some(x => x.weight >= weight && x.reps >= reps) && weight >= maxW) from = i;
+      seen.push({ weight, reps });
+      maxW = Math.max(maxW, weight); maxE = Math.max(maxE, e);
+    }
+  });
+  const count = list.length - 1 - from, days = daysBetween(list[from].date, list.at(-1).date);
+  return count >= STALL.sessions && days >= STALL.days ? { sessions: count, weeks: Math.floor(days / 7) } : null;
+}
+
 // ---------- Resumen semanal ----------
 export function weekSummary(sets, exercises, from) {
   const to = addDays(from, 6), live = new Map(exercises.filter(e => !e.deleted).map(e => [e.id, e]));

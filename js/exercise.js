@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import { sessions, records, trend, e1rm, parseNum, isoDate, monthsAgo, newRecord, suggest, loadStep, repRange } from './logic.js';
+import { sessions, records, trend, e1rm, parseNum, isoDate, monthsAgo, newRecord, suggest, loadStep, repRange, stalled } from './logic.js';
 import { $, $$, esc, fmt, signed, ago, shortDate, setText, tag, muscleColor, toast, sheet, confirmSheet, celebrate, TROPHY } from './ui.js';
 import { lineChart } from './charts.js';
 import { exerciseForm } from './exercise-form.js';
@@ -72,6 +72,7 @@ function logPanel(panel, ex, list, best, again) {
   });
   const sug = saved.length ? null : suggest(list.filter(s => s.date < date), ex, date);
   const kgStep = loadStep(list, ex);
+  const stall = saved.length ? null : stalled(list.filter(s => s.date < date), date);
   const noteId = `${ex.id}|${date}`;
   const note = db.data.notes.get(noteId);
 
@@ -91,6 +92,8 @@ function logPanel(panel, ex, list, best, again) {
         ${best.e1rm ? `<div><dt>1RM estimado</dt><dd>${fmt(best.e1rm.value, 1)} kg</dd></div>` : ''}
         <div><dt>Evolución</dt><dd>${trendText(trend(list))}</dd></div></dl>` : ''}
     </div>
+    ${stall ? `<div class="stall" role="note"><b>${stall.sessions} sesiones sin mejorar</b>
+      <p>Llevas ${stall.weeks} semanas igual. Prueba hoy con un 10 % menos de peso y buena técnica, o cambia el rango de repeticiones unas semanas. Revisa también sueño y comida.</p></div>` : ''}
     ${sug ? `<div class="suggest" data-kind="${sug.kind}"><div><small>Sugerencia para ${date === isoDate() ? 'hoy' : 'esta sesión'}</small>
       <b>${fmt(sug.weight)} kg × ${sug.reps}</b></div><button class="link" data-use>Usar</button><p>${esc(sug.reason)}</p></div>` : ''}
     <div class="session-head"><h2>${date === isoDate() ? 'Hoy' : 'Sesión del ' + shortDate(date)}</h2>

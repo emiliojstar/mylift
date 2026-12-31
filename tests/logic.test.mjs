@@ -117,3 +117,18 @@ test('físico: series de la ventana frente a la referencia', () => {
   assert.equal(m.pecho.series, 6); assert.ok(Math.abs(m.pecho.level - 6 / (10 * 30 / 7)) < 1e-9);
   assert.equal(levelName(0), 'Sin entrenar'); assert.equal(levelName(0.49), 'Flojo'); assert.equal(levelName(0.5), 'Trabajando'); assert.equal(levelName(1), 'Fuerte');
 });
+
+test('estancamiento: 6 sesiones y 6 semanas sin mejorar', () => {
+  const day = i => L.addDays('2026-09-07', i * 7);
+  const ses = arr => L.sessions(arr.map(([i, w, r]) => set(day(i), w, r)));
+  const flat = ses([...Array(8).keys()].map(i => [i, 80, 8]));
+  assert.deepEqual(L.stalled(flat, day(7)), { sessions: 7, weeks: 7 });
+  assert.equal(L.stalled(ses([...Array(6).keys()].map(i => [i, 80, 8])), day(5)), null);
+  // Una repetición más con el mismo peso reinicia la cuenta.
+  assert.equal(L.stalled(ses([...Array(8).keys()].map(i => [i, 80, i === 4 ? 9 : 8])), day(7)), null);
+  // En series largas (sin 1RM) también cuentan las repeticiones.
+  assert.equal(L.stalled(ses([...Array(8).keys()].map(i => [i, 10, i === 5 ? 16 : 15])), day(7)), null);
+  // Parón de más de 28 días: se cuenta desde la vuelta.
+  assert.equal(L.stalled(ses([0, 1, 2, 3, 4, 10, 11, 12].map(i => [i, 80, 8])), day(12)), null);
+  assert.equal(L.stalled(flat, day(20)), null);
+});
