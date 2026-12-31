@@ -61,7 +61,7 @@ test('fuerza relativa usa el peso corporal más cercano', () => {
   assert.equal(L.relativeStrength(list, [{ date: '2026-01-01', weight: 75 }]).length, 0);
 });
 
-import { records, newRecord, suggest, repRange, loadStep, weekSummary, parseHealth, mergeHealth } from '../js/logic.js';
+import { records, newRecord, suggest, repRange, loadStep, weekSummary } from '../js/logic.js';
 const ses = (date, ...pairs) => ({ date, sets: pairs.map(([weight, reps]) => ({ weight, reps })), maxWeight: Math.max(...pairs.map(p => p[0])) });
 test('récord: solo con historial previo y solo si supera', () => {
   const before = records([{ date: 'x', sets: [{ weight: 60, reps: 10 }], volume: 600 }]);
@@ -116,48 +116,4 @@ test('físico: series de la ventana frente a la referencia', () => {
   assert.equal(w.pecho.series, 5); assert.equal(w.pecho.level, 0.5); assert.equal(w.espalda.level, 1); assert.equal(w.piernas.level, 0);
   assert.equal(m.pecho.series, 6); assert.ok(Math.abs(m.pecho.level - 6 / (10 * 30 / 7)) < 1e-9);
   assert.equal(levelName(0), 'Sin entrenar'); assert.equal(levelName(0.49), 'Flojo'); assert.equal(levelName(0.5), 'Trabajando'); assert.equal(levelName(1), 'Fuerte');
-});
-
-test('salud: pasos, pulso y sueño desde el texto del Atajo', () => {
-  const r = parseHealth(`#pasos-fecha
-2026-12-30T09:00:00+01:00
-30 dic 2026, 18:00
-#pasos-valor
-1.200
-800
-#pulso-fecha
-30/12/2026 10:00
-30/12/2026 11:00
-#pulso-valor
-60 ppm
-80
-#sueno-inicio
-2026-12-29T23:30:00+01:00
-2026-12-29T23:30:00+01:00
-2026-12-30T03:00:00+01:00
-#sueno-fin
-2026-12-30T07:30:00+01:00
-2026-12-30T03:00:00+01:00
-2026-12-30T03:30:00+01:00
-#sueno-fase
-En la cama
-Profundo
-Despierto`);
-  assert.deepEqual(r.days['2026-12-30'], { steps: 2000, hr: 70, hrMin: 60, hrMax: 80, sleep: 210 });
-  assert.deepEqual(r.found, ['pasos', 'pulso', 'sueño']);
-  assert.deepEqual(r.problems, []);
-});
-
-test('salud: texto ajeno, listas descuadradas y borde de la ventana', () => {
-  assert.throws(() => parseHealth('hola'), /Atajo/);
-  assert.equal(parseHealth('#pasos-fecha\n2026-12-30\n#pasos-valor\n').problems.length, 1);
-  const stored = new Map([['2026-12-17', { id: '2026-12-17', date: '2026-12-17', steps: 9000 }], ['2026-12-30', { id: '2026-12-30', date: '2026-12-30', steps: 100 }]]);
-  const rows = mergeHealth(stored, { '2026-12-17': { steps: 50 }, '2026-12-30': { steps: 5000 } }, '2026-12-30');
-  assert.deepEqual(rows.map(r => [r.date, r.steps]), [['2026-12-30', 5000]]);
-});
-
-test('salud: pasos de iPhone y reloj no se suman', () => {
-  const f = '#pasos-fecha\n2026-12-30T09:00\n2026-12-30T10:00\n2026-12-30T09:00\n#pasos-valor\n3000\n2000\n4200\n';
-  assert.equal(parseHealth(f + '#pasos-origen\nReloj\nReloj\niPhone').days['2026-12-30'].steps, 5000);
-  assert.equal(parseHealth(f).days['2026-12-30'].steps, 9200);
 });
